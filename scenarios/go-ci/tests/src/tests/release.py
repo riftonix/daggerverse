@@ -6,7 +6,7 @@ from collections.abc import Awaitable
 from unittest import TestCase
 from uuid import uuid4
 
-from dagger import Directory, ExecError, QueryError, Service, dag
+from dagger import Container, Directory, ExecError, QueryError, Service, dag
 
 APP_PACKAGE = "./cmd/app"
 VERSION_FILE = "internal/version/version.go"
@@ -25,6 +25,20 @@ GIT_REMOTE = ".git/fixture-origin.git"
 async def reject_invalid_release_inputs() -> None:
     """Reject malformed release inputs before Git access or image construction."""
     source = _app_source()
+    token = dag.set_secret("go-ci-github-fixture", "fixture-token")
+    await _assert_failure(_plain_publish(source, image_repository=None), "at least one publication destination")
+    await _assert_failure(_plain_publish(source, github_repository="kelm"), "invalid github_repository")
+    await _assert_failure(_plain_publish(source, github_repository="riftonix/kelm"), "github_token is required")
+    await _assert_failure(_plain_publish(source, github_token=token), "github_repository is required")
+    for image_repository in (None, "registry.invalid/test/app"):
+        await _assert_failure(
+            _plain_publish(
+                source, image_repository=image_repository, github_repository="riftonix/kelm", github_token=token
+            ),
+            "GitHub Release publication is not supported yet",
+        )
+    dirty = _git_fixture().with_new_file("cmd/app/message.txt", "Uncommitted changes\n")
+    await _assert_failure(_plain_publish(dirty), "requires a clean Git checkout")
     await _assert_failure(
         _plain_publish(source, package="./internal/greeting"),
         "expected a main package in the root Go module",
@@ -80,28 +94,52 @@ async def reject_invalid_release_inputs() -> None:
     )
 
 
-async def skip_existing_remote_tags() -> None:
-    """Detect default and prefixed remote release tags without building an image."""
-    for prefix, tag, uid in ((None, RELEASE_TAG, "65532"), ("kelm", f"kelm/{RELEASE_TAG}", "12345")):
-        scenario = dag.go_ci(
-            source=_git_fixture(remote_tag=tag),
-            buildpacks_image_registry="registry.invalid",
-            git_container_user_id=uid,
+async def reuse_existing_images() -> None:
+    """Skip complete releases and tag a matching image that was published earlier."""
+    registry, repository = await _registry(port=5004)
+    try:
+        tag = f"kelm/{RELEASE_TAG}"
+        source = _git_fixture(remote_tag=tag)
+        published = await _seed_image(source, repository, registry)
+        result = await _authenticated_publish(
+            source, repository, registry, reuse_only=True, git_tag_prefix="kelm", git_container_user_id="12345"
         )
-        result = await scenario.publish_image(
-            package=APP_PACKAGE,
-            version_file=VERSION_FILE,
-            image_repository="registry.invalid/test/app",
-            git_tag_prefix=prefix,
+        TestCase().assertEqual(
+            f"skipped: image and release tag already exist\nimage: {published}\nrelease tag: {tag}", result
         )
-        TestCase().assertEqual(f"skipped: release tag already exists\nrelease tag: {tag}", result)
+
+        source = _git_fixture()
+        destination = f"{repository}-untagged"
+        published = await _seed_image(source, destination, registry)
+        result = await _authenticated_publish(source, destination, registry, reuse_only=True)
+        TestCase().assertEqual(f"published: {published}\nrelease tag: {RELEASE_TAG}", result)
+
+        # The lookup keys must change within the same session when a versioned OCI tag moves.
+        await _seed_image(source, destination, registry, package="./cmd/another-app")
+        await _assert_failure(
+            _authenticated_publish(source, destination, registry, reuse_only=True),
+            "conflicts with this release",
+            "./cmd/another-app",
+        )
+    finally:
+        await _clear_registry_auth(repository)
+        await registry.stop()
+
+
+async def reject_conflicting_git_tag() -> None:
+    """A remote tag on a different commit stops publication before OCI lookup."""
+    await _assert_failure(
+        _plain_publish(_git_fixture(remote_tag=RELEASE_TAG, advance_head=True)),
+        f"release tag refs/tags/{RELEASE_TAG} points to",
+        "expected commit",
+    )
 
 
 async def reject_git_lookup_failure() -> None:
     """Stop on a remote lookup error before building or publishing."""
     scenario = dag.go_ci(source=_git_fixture(broken_remote=True), buildpacks_image_registry="registry.invalid")
     await _assert_failure(
-        scenario.publish_image(
+        scenario.publish(
             package=APP_PACKAGE,
             version_file=VERSION_FILE,
             image_repository="registry.invalid/test/app",
@@ -119,7 +157,10 @@ async def publish_with_local_only_tag() -> None:
         publication, tag = result.splitlines()
         TestCase().assertEqual(f"release tag: {RELEASE_TAG}", tag)
         published = _published_ref(publication, prefix="published: ", repository=repository)
-        await _assert_published_image(published, repository, registry)
+        image = await _assert_published_image(published, repository, registry)
+        test = TestCase()
+        test.assertEqual(await _head_sha(source), await image.label("org.opencontainers.image.revision"))
+        test.assertEqual(APP_PACKAGE, await image.label("io.riftonix.daggerverse.go-ci.package"))
     finally:
         await _clear_registry_auth(repository)
         await registry.stop()
@@ -128,14 +169,21 @@ async def publish_with_local_only_tag() -> None:
 async def stop_on_build_and_registry_failures() -> None:
     """Return build and OCI diagnostics before a rejecting Git hook can run."""
     broken_source = _app_source().with_new_file("cmd/app/main.go", "package main\n")
-    failure = await _failure_output(_plain_publish(_git_fixture(source=broken_source, reject_push=True)))
-    test = TestCase()
-    test.assertIn("CNB creator failed", failure)
-    test.assertIn("main is undeclared", failure)
-    test.assertNotIn("fixture rejected release tag push", failure)
+    registry, repository = await _registry(port=5002)
+    try:
+        failure = await _failure_output(
+            _authenticated_publish(_git_fixture(source=broken_source, reject_push=True), repository, registry)
+        )
+        test = TestCase()
+        test.assertIn("CNB creator failed", failure)
+        test.assertIn("main is undeclared", failure)
+        test.assertNotIn("fixture rejected release tag push", failure)
+    finally:
+        await _clear_registry_auth(repository)
+        await registry.stop()
 
     source = _git_fixture(reject_push=True)
-    registry, repository = await _registry(port=5002)
+    registry, repository = await _registry(port=5005)
     try:
         failure = await _failure_output(_plain_publish(source, image_repository=repository, registry_service=registry))
         test.assertRegex(failure, r"(?i)(401|unauthorized|authentication required|no basic auth credentials)")
@@ -166,23 +214,37 @@ def _app_source(contents: str | None = None, with_version: bool = True) -> Direc
     return source.with_new_file(VERSION_FILE, contents)
 
 
-def _plain_publish(source: Directory, **overrides):
+def _plain_publish(source: Directory, *, reuse_only: bool = False, git_container_user_id: str = "65532", **overrides):
     arguments = {
         "package": APP_PACKAGE,
         "version_file": VERSION_FILE,
         "image_repository": "registry.invalid/test/app",
     }
     arguments.update(overrides)
-    return dag.go_ci(source=source).publish_image(**arguments)
+    runtime = {"buildpacks_image_registry": "registry.invalid"} if reuse_only else {}
+    return dag.go_ci(source=source, git_container_user_id=git_container_user_id, **runtime).publish(**arguments)
 
 
-def _authenticated_publish(source: Directory, repository: str, registry: Service):
+def _authenticated_publish(source: Directory, repository: str, registry: Service, **options):
     return _plain_publish(
         source,
         image_repository=repository,
         registry_login="fixture",
         registry_password=dag.set_secret("go-ci-test-registry-password", REGISTRY_PASSWORD),
         registry_service=registry,
+        **options,
+    )
+
+
+async def _seed_image(source: Directory, repository: str, registry: Service, *, package: str = APP_PACKAGE) -> str:
+    return await (
+        _git_container()
+        .with_label("org.opencontainers.image.revision", await _head_sha(source))
+        .with_label("io.riftonix.daggerverse.go-ci.package", package)
+        .with_registry_auth(
+            repository.split("/", 1)[0], "fixture", dag.set_secret("go-ci-test-registry-seed", REGISTRY_PASSWORD)
+        )
+        .publish(f"{repository}:{RELEASE_TAG}", registry_service=registry)
     )
 
 
@@ -195,7 +257,7 @@ def _published_ref(output: str, *, prefix: str, repository: str) -> str:
     return match.group(1)
 
 
-async def _assert_published_image(published: str, repository: str, registry: Service) -> None:
+async def _assert_published_image(published: str, repository: str, registry: Service) -> Container:
     test = TestCase()
     password = dag.set_secret("go-ci-test-registry-pull-password", REGISTRY_PASSWORD)
     pulled = (
@@ -205,6 +267,7 @@ async def _assert_published_image(published: str, repository: str, registry: Ser
     )
     test.assertEqual(published.rsplit("@", 1)[1], (await pulled.image_ref()).rsplit("@", 1)[1])
     test.assertEqual("Hello from the embedded file.\n", await pulled.with_exec([], use_entrypoint=True).stdout())
+    return pulled
 
 
 def _git_fixture(
@@ -212,6 +275,7 @@ def _git_fixture(
     source: Directory | None = None,
     remote_tag: str | None = None,
     local_tag: str | None = None,
+    advance_head: bool = False,
     broken_remote: bool = False,
     reject_push: bool = False,
 ) -> Directory:
@@ -223,7 +287,7 @@ def _git_fixture(
         "git commit -m initial",
     ]
     if remote_tag is not None:
-        commands.append(f"git tag {shlex.quote(remote_tag)}")
+        commands.append(f"git tag -am release {shlex.quote(remote_tag)}")
     commands.append(f"git clone --bare --no-hardlinks . {GIT_REMOTE}")
     if broken_remote:
         commands.append("git remote add origin .git/missing.git")
@@ -233,12 +297,12 @@ def _git_fixture(
         commands.append(f"git tag -d {shlex.quote(remote_tag)}")
     if local_tag is not None:
         commands.append(f"git tag {shlex.quote(local_tag)}")
+    if advance_head:
+        commands.append("git commit --allow-empty -m next")
 
     fixture = (
-        dag.container()
-        .from_(f"docker.io/alpine/git:{GIT_IMAGE_TAG}")
+        _git_container()
         .with_directory("/src", source if source is not None else _app_source())
-        .with_workdir("/src")
         .with_exec(["sh", "-ec", "\n".join(commands)])
     )
     if reject_push:
@@ -248,6 +312,16 @@ def _git_fixture(
             permissions=0o755,
         )
     return fixture.directory("/src")
+
+
+def _git_container() -> Container:
+    return dag.container().from_(f"docker.io/alpine/git:{GIT_IMAGE_TAG}").with_workdir("/src")
+
+
+async def _head_sha(source: Directory) -> str:
+    return (
+        await _git_container().with_directory("/src", source).with_exec(["git", "rev-parse", "HEAD"]).stdout()
+    ).strip()
 
 
 async def _registry(port: int) -> tuple[Service, str]:

@@ -26,7 +26,8 @@ class Tests:
         await self.build_embedded_app()
         await self.reject_invalid_image_package()
         await release.reject_invalid_release_inputs()
-        await release.skip_existing_remote_tags()
+        await release.reject_conflicting_git_tag()
+        await release.reuse_existing_images()
         await release.reject_git_lookup_failure()
         await release.publish_with_local_only_tag()
         await release.stop_on_build_and_registry_failures()
@@ -38,7 +39,9 @@ class Tests:
         fixture = await dag.current_module().source().file("fixtures/user_test.go").contents()
         source = _app_fixture().with_new_file("cmd/app/user_test.go", fixture)
         output = await dag.go_ci(source=source).verify_app(package="cmd/./app")
-        TestCase().assertIn(f"Verified {APP_PACKAGE} using", output)
+        TestCase().assertRegex(
+            output, r"\AVerified \./cmd/app using \S+: gofmt, go test \./\.\.\., go build passed\.\Z"
+        )
 
     @function
     async def verify_runtime_overrides(self) -> None:

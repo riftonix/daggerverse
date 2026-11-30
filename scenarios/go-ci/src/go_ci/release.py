@@ -1,4 +1,4 @@
-"""Parse and validate versioned Go image release inputs."""
+"""Parse and validate versioned Go release inputs."""
 
 import posixpath
 import re
@@ -17,16 +17,42 @@ _SEMVER = re.compile(
 _OCI_TAG = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")
 _REPOSITORY_HOST = re.compile(r"(?:localhost|[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?)(?::[0-9]+)?")
 _REPOSITORY_COMPONENT = re.compile(r"[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*")
+_GITHUB_REPOSITORY = re.compile(r"[A-Za-z0-9-]+/[A-Za-z0-9_.-]+")
 _GIT_REF_FORBIDDEN = re.compile(r"[\x00-\x20\x7f~^:?*\[\\]")
 
 
 @dataclass(frozen=True)
-class ReleasePlan:
-    """Validated OCI and Git destinations for one release."""
+class ReleaseVersion:
+    """Versioned tags shared by release destinations."""
 
-    image_ref: str
+    image_tag: str
     git_tag: str
+
+
+@dataclass(frozen=True)
+class ImageDestination:
+    """Versioned image reference and its registry host."""
+
+    ref: str
     registry_host: str
+
+    @classmethod
+    def create(cls, repository: str, tag: str) -> "ImageDestination":
+        if not _OCI_TAG.fullmatch(tag):
+            raise ValueError(f"version {tag[1:]!r} cannot be represented as an OCI tag without changing it")
+        host = _parse_image_repository(repository)
+        if host in ("docker.io", "index.docker.io"):
+            host = "docker.io"
+            path = repository.split("/", 1)[1]
+            if "/" not in path:
+                path = f"library/{path}"
+            repository = f"{host}/{path}"
+        return cls(ref=f"{repository}:{tag}", registry_host=host)
+
+
+def validate_github_repository(repository: str) -> None:
+    if not _GITHUB_REPOSITORY.fullmatch(repository) or repository.rsplit("/", 1)[1] in (".", ".."):
+        raise ValueError(f"invalid github_repository {repository!r}; expected owner/repo")
 
 
 def normalize_version_file(version_file: str) -> str:
@@ -43,8 +69,8 @@ def normalize_version_file(version_file: str) -> str:
     return normalized
 
 
-def parse_release(contents: str, image_repository: str, git_tag_prefix: str | None) -> ReleasePlan:
-    """Derive versioned OCI and Git references from a Go version declaration."""
+def parse_release_version(contents: str, git_tag_prefix: str | None) -> ReleaseVersion:
+    """Derive release tags from a Go version declaration."""
     declarations = list(_VERSION_DECLARATION.finditer(contents))
     if len(declarations) != 1:
         raise ValueError(
@@ -56,21 +82,13 @@ def parse_release(contents: str, image_repository: str, git_tag_prefix: str | No
         raise ValueError(f"invalid version {version!r}; expected unprefixed SemVer")
 
     image_tag = f"v{version}"
-    if not _OCI_TAG.fullmatch(image_tag):
-        raise ValueError(f"version {version!r} cannot be represented as an OCI tag without changing it")
-
-    host, _ = _parse_image_repository(image_repository)
     prefix = git_tag_prefix or ""
     git_tag = f"{prefix}/{image_tag}" if prefix else image_tag
     _validate_git_tag(git_tag)
-    return ReleasePlan(
-        image_ref=f"{image_repository}:{image_tag}",
-        git_tag=git_tag,
-        registry_host=host,
-    )
+    return ReleaseVersion(image_tag=image_tag, git_tag=git_tag)
 
 
-def _parse_image_repository(image_repository: str) -> tuple[str, str]:
+def _parse_image_repository(image_repository: str) -> str:
     if (
         not image_repository
         or image_repository != image_repository.strip()
@@ -91,12 +109,11 @@ def _parse_image_repository(image_repository: str) -> tuple[str, str]:
     if not _REPOSITORY_HOST.fullmatch(host) or (hostname != "localhost" and "." not in hostname and ":" not in host):
         raise ValueError(f"invalid image_repository {image_repository!r}; registry host must be fully qualified")
 
-    path = "/".join(parts[1:])
-    if any(not _REPOSITORY_COMPONENT.fullmatch(component) for component in parts[1:]):
+    if len(image_repository) > 255 or any(not _REPOSITORY_COMPONENT.fullmatch(part) for part in parts[1:]):
         raise ValueError(
             f"invalid image_repository {image_repository!r}; expected a lowercase repository without a tag or digest"
         )
-    return host, path
+    return host
 
 
 def _validate_git_tag(git_tag: str) -> None:
@@ -104,7 +121,7 @@ def _validate_git_tag(git_tag: str) -> None:
     invalid = (
         not git_tag
         or git_tag == "@"
-        or git_tag.startswith("/")
+        or git_tag.startswith(("/", "-"))
         or git_tag.endswith(("/", "."))
         or ".." in git_tag
         or "@{" in git_tag

@@ -49,7 +49,7 @@ class Tests:
             "./nested",
         )
         await _assert_failure(dag.go(source=nested).test(), "missing root go.mod")
-        await _assert_failure(dag.go(source=nested).build(package="./nested"), "missing root go.mod")
+        await _assert_failure(dag.go(source=nested).build(package="./nested").sync(), "missing root go.mod")
 
     @function
     async def check_format(self) -> None:
@@ -74,22 +74,30 @@ class Tests:
         source = _app_fixture()
         go = dag.go(source=source)
         TestCase().assertIn("example.com/go-tool-test/internal/greeting", await go.test())
-        await go.build(package=".")
+        binary = go.build(package=".")
+        output = await (
+            dag.container()
+            .from_(f"docker.io/library/golang:{COMPATIBLE_GO_IMAGE_TAG}")
+            .with_mounted_file("/app", binary)
+            .with_exec(["/app"])
+            .stderr()
+        )
+        TestCase().assertEqual("Hello from the embed fixture.\n", output)
 
         missing_embed = source.without_file("message.txt")
-        await _assert_failure(dag.go(source=missing_embed).build(package="."), "message.txt")
+        await _assert_failure(dag.go(source=missing_embed).build(package=".").sync(), "message.txt")
 
         failing_test = source.with_new_file(
             "internal/greeting/greeting.go", 'package greeting\n\nconst Greeting = "bye"\n'
         )
         go_with_failing_test = dag.go(source=failing_test)
         await _assert_failure(go_with_failing_test.test(), "go test ./... failed", 'unexpected greeting: "bye"')
-        await go_with_failing_test.build(package=".")
+        await go_with_failing_test.build(package=".").sync()
 
         missing_main = dag.go(source=source.with_new_file("main.go", "package main\n"))
         await missing_main.test()
-        await _assert_failure(missing_main.build(package="."), "go build failed", "main is undeclared")
-        await _assert_failure(go.build(package="./internal/greeting"), "expected a main package")
+        await _assert_failure(missing_main.build(package=".").sync(), "go build failed", "main is undeclared")
+        await _assert_failure(go.build(package="./internal/greeting").sync(), "expected a main package")
 
     @function
     async def verify_runtime(self) -> None:
@@ -101,7 +109,7 @@ class Tests:
         custom = source.with_new_file("runtime_test.go", fixture.replace("65532", "12345"))
         go = dag.go(source=custom, container_user_id="12345")
         await go.test()
-        await go.build(package=".")
+        await go.build(package=".").sync()
 
     @function
     async def verify_toolchain_override(self) -> None:
@@ -109,7 +117,7 @@ class Tests:
         source = _app_fixture().with_new_file("go.work", "go 1.26.0\n\nuse ./missing\n")
         compatible = dag.go(source=source, image_tag=COMPATIBLE_GO_IMAGE_TAG)
         await compatible.test()
-        await compatible.build(package=".")
+        await compatible.build(package=".").sync()
 
         older = dag.go(source=source, image_tag=OLDER_GO_IMAGE_TAG)
         await _assert_failure(older.validate_package(package="."), "go.mod requires go >= 1.26.0", "GOTOOLCHAIN=local")
