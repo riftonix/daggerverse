@@ -11,6 +11,7 @@ from dagger import Container, Directory, ExecError, QueryError, Service, dag
 APP_PACKAGE = "./cmd/app"
 VERSION_FILE = "internal/version/version.go"
 VERSION = "0.1.4"
+IMAGE_TAG = VERSION
 RELEASE_TAG = f"v{VERSION}"
 REGISTRY_PASSWORD = "buildpacks-fixture"
 REGISTRY_HTPASSWD = "fixture:$2b$05$abcdefghijklmnopqrstuuF1npI0Fxbel3KzzX81bidoVIdGA0EG.\n"
@@ -65,7 +66,7 @@ async def reject_invalid_release_inputs() -> None:
     )
     await _assert_failure(
         _plain_publish(_app_source('package version\n\nconst Current = "0.1.4+build.1"\n')),
-        "cannot be represented as an OCI tag",
+        "version '0.1.4+build.1' cannot be represented as an OCI tag",
     )
     for repository in (
         "https://ghcr.io/riftonix/kelm",
@@ -244,12 +245,12 @@ async def _seed_image(source: Directory, repository: str, registry: Service, *, 
         .with_registry_auth(
             repository.split("/", 1)[0], "fixture", dag.set_secret("go-ci-test-registry-seed", REGISTRY_PASSWORD)
         )
-        .publish(f"{repository}:{RELEASE_TAG}", registry_service=registry)
+        .publish(f"{repository}:{IMAGE_TAG}", registry_service=registry)
     )
 
 
 def _published_ref(output: str, *, prefix: str, repository: str) -> str:
-    address = re.escape(f"{repository}:{RELEASE_TAG}")
+    address = re.escape(f"{repository}:{IMAGE_TAG}")
     pattern = rf"{re.escape(prefix)}({address}@sha256:[0-9a-f]{{64}})\b"
     match = re.search(pattern, output)
     if match is None:
@@ -263,7 +264,7 @@ async def _assert_published_image(published: str, repository: str, registry: Ser
     pulled = (
         dag.container()
         .with_registry_auth(repository.split("/", 1)[0], "fixture", password)
-        .from_(f"{repository}:{RELEASE_TAG}", registry_service=registry)
+        .from_(f"{repository}:{IMAGE_TAG}", registry_service=registry)
     )
     test.assertEqual(published.rsplit("@", 1)[1], (await pulled.image_ref()).rsplit("@", 1)[1])
     test.assertEqual("Hello from the embedded file.\n", await pulled.with_exec([], use_entrypoint=True).stdout())
