@@ -88,10 +88,13 @@ class Go:
     async def build(
         self,
         package: Annotated[str, Doc("One main package directory relative to the module root")],
-    ) -> None:
-        """Compile a local executable without exporting it."""
+    ) -> dagger.File:
+        """Compile a local executable and return the binary file."""
         package = await self.validate_package(package)
-        await _run(self._runtime(), ["go", "build", "-buildvcs=false", "-o", f"{TMPDIR}/app", package], "go build")
+        output = f"{TMPDIR}/app"
+        built = self._runtime().with_exec(["go", "build", "-buildvcs=false", "-o", output, package])
+        await _command_output(built, "go build")
+        return built.file(output)
 
     async def _require_module(self) -> None:
         if not await self.source.exists("go.mod", expected_type=dagger.ExistsType.REGULAR_TYPE):
@@ -143,8 +146,12 @@ async def _check_package(runtime: dagger.Container, package: str) -> None:
 
 
 async def _run(runtime: dagger.Container, command: list[str], step: str) -> str:
+    return await _command_output(runtime.with_exec(command), step)
+
+
+async def _command_output(container: dagger.Container, step: str) -> str:
     try:
-        return await runtime.with_exec(command).stdout()
+        return await container.stdout()
     except dagger.ExecError as error:
         diagnostic = "\n".join(output for output in (error.stdout.strip(), error.stderr.strip()) if output)
         raise RuntimeError(f"{step} failed:\n{diagnostic or error}") from None

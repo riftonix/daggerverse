@@ -65,7 +65,12 @@ CNB Platform API `0.13` and honor `BP_GO_TARGETS`.
 
 ## Publish a versioned release
 
-`publish-image` reads one standalone top-level declaration such as
+Use `publish` in place of the previous `publish-image` command. The image-only
+call keeps the same arguments, including `--image-repository`. This version
+requires an image destination and rejects `--github-repository` before publishing
+anything. `--github-token` is reserved for that destination.
+
+`publish` reads one standalone top-level declaration such as
 `const Current = "0.1.4"` from `--version-file`. The value must be unprefixed
 SemVer and must remain unchanged when used in an OCI tag, so versions containing
 build metadata such as `0.1.4+build.1` are rejected. The version file path must
@@ -79,7 +84,7 @@ For Kelm:
 ```bash
 dagger -m ./scenarios/go-ci call \
   --source=../kelm \
-  publish-image \
+  publish \
     --package=./cmd/kelm \
     --version-file=internal/version/version.go \
     --image-repository=ghcr.io/riftonix/kelm \
@@ -95,25 +100,30 @@ with `--registry-address`. Git authentication is independent. It uses
 `--git-remote=origin` by default. Credentials are not passed to Buildpacks or
 included in the build source.
 
-The scenario fetches and prunes remote tags before each attempt. An existing
-release tag returns a successful skip before image construction and registry
-authentication. Otherwise it builds and publishes the image first, then pushes a
-non-forced lightweight Git tag pointing at the checkout's `HEAD`. Success returns
-the published reference with its digest and the release tag.
+Publish from a clean Git checkout. The scenario checks the remote tag and the
+registry on each attempt. It skips a completed release when the tag points to
+the checkout's `HEAD` and the image
+records the same commit and package. If the image exists and matches but the
+Git tag is missing, it reuses the image. If the matching tag exists but the image
+is missing, it builds and publishes the image. A tag pointing at another commit
+or an image with conflicting or missing release labels causes an error.
+
+For a new release, the scenario pushes the image first, then pushes a non-forced
+lightweight Git tag and verifies its remote commit. The result identifies the
+image by digest and names the release tag.
 
 A build or OCI failure creates no Git tag. If image publication succeeds but Git
 tagging fails, the error includes the published image reference and the Git
-diagnostic. Retry the same checkout: an existing remote tag skips the completed
-release, while a missing tag allows the same versioned image to be published
-again before tagging. Serialize attempts for the same release because OCI and
-Git are separate systems.
+diagnostic. Retry from the same checkout to reuse the matching image and finish
+tagging. Serialize attempts for the same release because OCI and Git are separate
+systems.
 
 Release tagging uses the local [Git module](../../modules/git/README.md) with the
 public `docker.io/alpine/git` runtime pinned in
 [`src/go_ci/main.py`](src/go_ci/main.py). Set `--git-image-registry`,
 `--git-image-repository`, `--git-image-tag`, or `--git-container-user-id` before
-`publish-image` to select a mirror, another compatible runtime, or a different
-numeric UID. These Git settings are only needed by `publish-image`, not by
+`publish` to select a mirror, another compatible runtime, or a different
+numeric UID. These Git settings are only needed by `publish`, not by
 `verify-app` or `build-image`.
 
 ### Kelm GitHub Actions pattern
@@ -122,7 +132,7 @@ Pin `GO_CI_SCENARIO` to the new `scenarios/go-ci/vX.Y.Z` release created after
 these changes pass. The following workflow belongs in Kelm as
 `.github/workflows/publish.yaml`; replace `vX.Y.Z` with that release. It runs on
 pushes to `master` affecting the version file, checks out the pushed commit, and
-runs `verify-app` before one `publish-image` call with the same source and
+runs `verify-app` before one `publish` call with the same source and
 package. Verification still runs when the release itself will skip.
 
 ```yaml
@@ -168,7 +178,7 @@ jobs:
           dagger -m "$GO_CI_SCENARIO" \
             call \
             --source=. \
-            publish-image \
+            publish \
             --package=./cmd/kelm \
             --version-file=internal/version/version.go \
             --image-repository=ghcr.io/riftonix/kelm \

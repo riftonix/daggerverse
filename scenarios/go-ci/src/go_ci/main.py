@@ -6,7 +6,14 @@ from uuid import uuid4
 import dagger
 from dagger import Doc, dag, function, object_type
 
-from go_ci.release import ReleasePlan, normalize_version_file, parse_release
+from go_ci.registry import PACKAGE_LABEL, REVISION_LABEL, find_release_image
+from go_ci.release import (
+    ImageDestination,
+    ReleaseVersion,
+    normalize_version_file,
+    parse_release_version,
+    validate_github_repository,
+)
 
 DEFAULT_GO_IMAGE_REGISTRY = "docker.io"
 DEFAULT_GO_IMAGE_REPOSITORY = "library/golang"
@@ -95,7 +102,7 @@ class GoCi:
         package = await go.validate_package(package=package)
         await go.check_format()
         await go.test()
-        await go.build(package=package)
+        await go.build(package=package).sync()
 
         image = f"{self.go_image_registry}/{self.go_image_repository}:{self.go_image_tag}"
         return f"Verified {package} using {image}: gofmt, go test ./..., go build passed."
@@ -121,13 +128,13 @@ class GoCi:
         )
 
     @function(cache="never")
-    async def publish_image(
+    async def publish(
         self,
         package: Annotated[str, Doc("One main package directory relative to the module root")],
         version_file: Annotated[str, Doc("Go version file path relative to source")],
         image_repository: Annotated[
-            str, Doc("Fully qualified OCI image repository without a tag, digest, or URL scheme")
-        ],
+            str | None, Doc("Fully qualified OCI image repository without a tag, digest, or URL scheme")
+        ] = None,
         git_tag_prefix: Annotated[str | None, Doc("Optional prefix for the Git release tag")] = None,
         registry_login: Annotated[str | None, Doc("Optional OCI registry username")] = None,
         registry_password: Annotated[dagger.Secret | None, Doc("Optional OCI registry password or token")] = None,
@@ -141,49 +148,81 @@ class GoCi:
         registry_service: Annotated[
             dagger.Service | None, Doc("Optional OCI registry service for local publication")
         ] = None,
+        github_repository: Annotated[str | None, Doc("GitHub release destination, currently unsupported")] = None,
+        github_token: Annotated[dagger.Secret | None, Doc("GitHub Releases API token")] = None,
     ) -> str:
         """Publish a versioned application image and mark the completed release with a Git tag."""
-        package = await self._go().validate_package(package=package)
+        if github_repository is not None:
+            validate_github_repository(github_repository)
+            if github_token is None:
+                raise ValueError("github_token is required with github_repository")
+            raise ValueError("GitHub Release publication is not supported yet")
+        if image_repository is None:
+            raise ValueError("at least one publication destination is required: image_repository or github_repository")
+        if github_token is not None:
+            raise ValueError("github_repository is required with github_token")
         if bool(registry_login) != bool(registry_password):
             raise ValueError("registry_login and registry_password must be supplied together")
+        if not git_remote.strip() or git_remote.startswith("-"):
+            raise ValueError("git_remote must be a Git remote name")
 
-        plan = await self._release_plan(version_file, image_repository, git_tag_prefix)
+        package = await self._go().validate_package(package=package)
+        version = await self._release_version(version_file, git_tag_prefix)
+        destination = ImageDestination.create(image_repository, version.image_tag)
+
         git = self._git(git_token, git_host, git_username)
+        if not await git.has_clean_worktree():
+            raise ValueError("publication requires a clean Git checkout")
         git = git.with_fetched_refs(remote=git_remote, refspecs=[TAG_REFSPEC], prune=True)
-        # Evaluate fetch before has_tag, which treats every show-ref ExecError as a missing tag.
-        await git.get_head_sha()
-        if await git.has_tag(plan.git_tag):
-            return f"skipped: release tag already exists\nrelease tag: {plan.git_tag}"
+        commit = (await git.get_head_sha()).strip()
+        tag_ref = f"refs/tags/{version.git_tag}"
+        tag_exists = version.git_tag in await git.get_tags(pattern=version.git_tag)
+        if tag_exists:
+            _check_tag_commit(tag_ref, await git.ensure_ref(ref=f"{tag_ref}^{{commit}}"), commit)
 
-        image = await self.build_image(package=package)
-        if registry_login is not None and registry_password is not None:
-            image = image.with_registry_auth(
-                registry_address or plan.registry_host,
-                registry_login,
-                registry_password,
+        # Dagger caches tag resolution by query within a session.
+        registry = dag.container().with_env_variable("DAGGER_OCI_LOOKUP_ID", uuid4().hex)
+        if registry_login and registry_password is not None:
+            registry = registry.with_registry_auth(
+                registry_address or destination.registry_host, registry_login, registry_password
             )
-        published = await image.publish(plan.image_ref, registry_service=registry_service)
+        published = await find_release_image(registry, destination.ref, commit, package, registry_service)
+        if published is not None and tag_exists:
+            return f"skipped: image and release tag already exist\nimage: {published}\nrelease tag: {version.git_tag}"
+
+        if published is None:
+            published = await self._publish_release_image(package, commit, destination.ref, registry_service)
 
         try:
-            await git.ensure_pushed_tag(tag=plan.git_tag, remote=git_remote)
-        except Exception as error:
+            if not tag_exists:
+                git = git.create_tag(tag=version.git_tag).push_tag(tag=tag_ref, remote=git_remote)
+            # Read the push result in the same snapshot, including for a filesystem remote.
+            output = await (
+                git.container()
+                .with_env_variable("DAGGER_TAG_LOOKUP_ID", uuid4().hex)
+                .with_exec(["git", "ls-remote", "--tags", "--", git_remote, tag_ref, f"{tag_ref}^{{}}"])
+                .stdout()
+            )
+            refs = {ref: sha for sha, ref in (line.split("\t", 1) for line in output.splitlines())}
+            _check_tag_commit(tag_ref, refs.get(f"{tag_ref}^{{}}", refs.get(tag_ref)), commit)
+        except (dagger.QueryError, ValueError) as error:
             raise RuntimeError(
-                f"image published as {published}, but release tag {plan.git_tag} failed:\n{_diagnostic(error)}"
+                f"image published as {published}, but release tag {version.git_tag} failed:\n{_diagnostic(error)}"
             ) from None
-        return f"published: {published}\nrelease tag: {plan.git_tag}"
+        return f"published: {published}\nrelease tag: {version.git_tag}"
 
-    async def _release_plan(
-        self,
-        version_file: str,
-        image_repository: str,
-        git_tag_prefix: str | None,
-    ) -> ReleasePlan:
+    async def _publish_release_image(self, package: str, commit: str, ref: str, service: dagger.Service | None) -> str:
+        image = await self.build_image(package=package)
+        image = image.with_label(REVISION_LABEL, commit).with_label(PACKAGE_LABEL, package)
+        return await image.publish(ref, registry_service=service)
+
+    async def _release_version(self, version_file: str, git_tag_prefix: str | None) -> ReleaseVersion:
         version_file = normalize_version_file(version_file)
         try:
             contents = await self.source.file(version_file).contents()
         except dagger.QueryError as error:
             raise ValueError(f"unable to read version file {version_file!r}: {error}") from None
-        return parse_release(contents, image_repository, git_tag_prefix)
+        return parse_release_version(contents, git_tag_prefix)
 
     def _git(self, token: dagger.Secret | None, host: str, username: str):
         # Use a fresh Git snapshot so Dagger also re-executes the remote fetch.
@@ -206,6 +245,13 @@ class GoCi:
             image_tag=self.go_image_tag,
             container_user_id=self.go_container_user_id,
         )
+
+
+def _check_tag_commit(ref: str, actual: str | None, expected: str) -> None:
+    if actual is None:
+        raise ValueError(f"release tag {ref} is missing from the Git remote")
+    if actual != expected:
+        raise ValueError(f"release tag {ref} points to {actual}, expected commit {expected}")
 
 
 def _diagnostic(error: Exception) -> str:

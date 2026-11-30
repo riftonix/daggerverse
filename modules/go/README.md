@@ -6,13 +6,13 @@ Reusable Dagger checks for Go source trees. Pass the source directory before the
 dagger -m ./modules/go call --source=../my-app validate-package --package=./cmd/my-app
 dagger -m ./modules/go call --source=../my-app check-format
 dagger -m ./modules/go call --source=../my-app test
-dagger -m ./modules/go call --source=../my-app build --package=./cmd/my-app
+dagger -m ./modules/go call --source=../my-app build --package=./cmd/my-app export --path=./my-app
 ```
 
 - `validate-package` returns the normalized path of a single `main` package in the root module. Use `.` for a root application.
 - `check-format` reports files that need `gofmt` outside `.git` and `vendor`, without changing them.
 - `test` runs `go test ./...` from the root module and returns the test output.
-- `build` checks that the requested executable compiles without exporting the binary.
+- `build` compiles the selected executable and returns it as a `dagger.File`. Chain `export` to write it to the host.
 
 ## Runtime
 
