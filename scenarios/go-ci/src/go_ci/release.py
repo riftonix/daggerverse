@@ -18,6 +18,10 @@ _OCI_TAG = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")
 _REPOSITORY_HOST = re.compile(r"(?:localhost|[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?)(?::[0-9]+)?")
 _REPOSITORY_COMPONENT = re.compile(r"[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*")
 _GITHUB_REPOSITORY = re.compile(r"[A-Za-z0-9-]+/[A-Za-z0-9_.-]+")
+_GITHUB_REMOTE = re.compile(
+    r"(?:https://github\.com(?::443)?/|ssh://git@github\.com(?::22)?/|git@github\.com:)([^/?#]+/[^/?#]+)/?",
+    re.IGNORECASE,
+)
 _GIT_REF_FORBIDDEN = re.compile(r"[\x00-\x20\x7f~^:?*\[\\]")
 
 
@@ -53,6 +57,13 @@ class ImageDestination:
 def validate_github_repository(repository: str) -> None:
     if not _GITHUB_REPOSITORY.fullmatch(repository) or repository.rsplit("/", 1)[1] in (".", ".."):
         raise ValueError(f"invalid github_repository {repository!r}; expected owner/repo")
+
+
+def check_github_remote(repository: str, remote: str, url: str) -> None:
+    """Ensure the Git destination and GitHub release refer to the same repository."""
+    match = _GITHUB_REMOTE.fullmatch(url.strip())
+    if match is None or match[1].lower() not in (repository.lower(), f"{repository.lower()}.git"):
+        raise ValueError(f"Git remote {remote!r} does not match github_repository {repository!r}")
 
 
 def normalize_version_file(version_file: str) -> str:

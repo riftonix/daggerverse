@@ -31,6 +31,8 @@ The main documentation source is [docs/README.md](docs/README.md). It includes t
   - https://github.com/riftonix/daggerverse/modules/helm-unittest
 - **hugo** - build and validate npm-based Hugo sites in a container.
   - https://github.com/riftonix/daggerverse/modules/hugo
+- **jreleaser** - publish prebuilt release assets using a JReleaser configuration.
+  - https://github.com/riftonix/daggerverse/modules/jreleaser
 - **opentofu** - linting and validation for IaC via OpenTofu.
   - https://github.com/riftonix/daggerverse/modules/opentofu
 - **ssh** - SSH client in a container with key setup helpers.
@@ -42,7 +44,7 @@ The main documentation source is [docs/README.md](docs/README.md). It includes t
 
 - **container-images** - portable image verification and publication workflow using explicit context paths and image references.
   - https://github.com/riftonix/daggerverse/scenarios/container-images
-- **go-ci** - portable Go verification, Buildpacks image builds, and versioned image releases with Git tags.
+- **go-ci** - verify Go applications and publish OCI images, Linux binaries in GitHub Releases, or both under one Git tag.
   - https://github.com/riftonix/daggerverse/scenarios/go-ci
 - **helm-ci** - portable Helm chart verification and publication workflow using the Helm and Git modules.
   - https://github.com/riftonix/daggerverse/scenarios/helm-ci

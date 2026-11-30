@@ -32,6 +32,8 @@ class Tests:
         await release.publish_with_local_only_tag()
         await release.stop_on_build_and_registry_failures()
         await release.report_git_push_failure()
+        await release.report_latest_push_failure()
+        await release.reject_failed_binary_build()
 
     @function
     async def verify_embedded_app(self) -> None:

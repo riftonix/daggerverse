@@ -66,14 +66,13 @@ CNB Platform API `0.13` and honor `BP_GO_TARGETS`.
 ## Publish a versioned release
 
 Use `publish` in place of the previous `publish-image` command. The image-only
-call keeps the same arguments, including `--image-repository`. This version
-requires an image destination and rejects `--github-repository` before publishing
-anything. `--github-token` is reserved for that destination.
+call keeps the same arguments. Select `--image-repository` for an OCI image,
+`--github-repository` for downloadable binaries, or both for a combined release.
 
 `publish` reads one standalone top-level declaration such as
 `const Current = "0.1.4"` from `--version-file`. The value must be unprefixed
 SemVer and must remain unchanged when used in an OCI tag, so versions containing
-build metadata such as `0.1.4+build.1` are rejected. The version file path must
+build metadata such as `0.1.4+build.1` are rejected for OCI publication. The version file path must
 stay within `source`, and `--image-repository` must be a fully qualified
 repository without a URL scheme, tag, or digest.
 
@@ -102,12 +101,19 @@ with `--registry-address`. Git authentication is independent. It uses
 included in the build source.
 
 Publish from a clean Git checkout. The scenario checks the remote tag and the
-registry on each attempt. It skips a completed release when the tag points to
+registry when an OCI destination is selected. It skips an image-only release when the tag points to
 the checkout's `HEAD` and the image
 records the same commit and package. If the image exists and matches but the
 Git tag is missing, it reuses the image. If the matching tag exists but the image
 is missing, it builds and publishes the image. A tag pointing at another commit
 or an image with conflicting or missing release labels causes an error.
+
+Use `--make-latest` with `--image-repository` to push a newly built image under
+its version tag and then `latest`. Both tags use the same build. The default
+leaves `latest` unchanged, and reusing a matching versioned image never moves
+`latest`. If the second push fails, the versioned image remains available and
+the call stops before creating the Git tag. Retrying reuses the versioned image
+without repairing `latest`.
 
 For a new release, the scenario pushes the image first, then pushes a non-forced
 lightweight Git tag and verifies its remote commit. The result identifies the
@@ -126,6 +132,34 @@ public `docker.io/alpine/git` runtime pinned in
 `publish` to select a mirror, another compatible runtime, or a different
 numeric UID. These Git settings are only needed by `publish`, not by
 `verify-app` or `build-image`.
+
+### Publish Linux binaries to GitHub Releases
+
+`--github-repository` must match the selected Git remote and requires
+`--github-token` with repository `contents: write` permission. The scenario
+cross-compiles the selected Go package for `linux/amd64` and `linux/arm64` with
+CGO disabled, then pushes a missing Git tag and verifies its remote commit.
+[JReleaser](../../modules/jreleaser/README.md) publishes both executables and a
+shared SHA-256 checksum file under that tag.
+
+Set `--jreleaser-image-registry`, `--jreleaser-image-repository`, or
+`--jreleaser-image-tag` before `publish` to override the JReleaser runtime image.
+
+```bash
+dagger -m ./scenarios/go-ci call \
+  --source=../kelm \
+  publish \
+    --package=./cmd/kelm \
+    --version-file=internal/version/version.go \
+    --github-repository=riftonix/kelm \
+    --github-token=env://GITHUB_TOKEN \
+    --git-token=env://GITHUB_TOKEN
+```
+
+Git and GitHub authentication are separate. If artifact upload fails, the Git
+tag and any versioned image remain; a public release may be missing files.
+Retry from the same checkout to upload the binaries and checksum again.
+JReleaser replaces files with the same name when repository policy allows it.
 
 ### Kelm GitHub Actions pattern
 
@@ -183,6 +217,9 @@ jobs:
             --package=./cmd/kelm \
             --version-file=internal/version/version.go \
             --image-repository=ghcr.io/riftonix/kelm \
+            --make-latest \
+            --github-repository=riftonix/kelm \
+            --github-token=env://GITHUB_TOKEN \
             --registry-login='${{ github.actor }}' \
             --registry-password=env://GITHUB_TOKEN \
             --git-token=env://GITHUB_TOKEN

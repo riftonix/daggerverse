@@ -1,15 +1,18 @@
 """Dagger workflows for Go application verification, image builds, and releases."""
 
 from typing import Annotated, Self
+from urllib.parse import quote
 from uuid import uuid4
 
 import dagger
 from dagger import Doc, dag, function, object_type
 
+from go_ci.github import release_config
 from go_ci.registry import PACKAGE_LABEL, REVISION_LABEL, find_release_image
 from go_ci.release import (
     ImageDestination,
     ReleaseVersion,
+    check_github_remote,
     normalize_version_file,
     parse_release_version,
     validate_github_repository,
@@ -32,7 +35,13 @@ DEFAULT_GIT_IMAGE_REPOSITORY = "alpine/git"
 DEFAULT_GIT_IMAGE_TAG = "v2.54.1"
 DEFAULT_GIT_CONTAINER_USER_ID = "65532"
 
+DEFAULT_JRELEASER_IMAGE_REGISTRY = "docker.io"
+DEFAULT_JRELEASER_IMAGE_REPOSITORY = "jreleaser/jreleaser-slim"
+# renovate: datasource=docker depName=jreleaser/jreleaser-slim
+DEFAULT_JRELEASER_IMAGE_TAG = "v1.27.0"
+
 TAG_REFSPEC = "+refs/tags/*:refs/tags/*"
+BINARY_TARGETS = ("linux/amd64", "linux/arm64")
 
 
 @object_type
@@ -51,6 +60,9 @@ class GoCi:
     git_image_repository: str
     git_image_tag: str
     git_container_user_id: str
+    jreleaser_image_registry: str
+    jreleaser_image_repository: str
+    jreleaser_image_tag: str
 
     @classmethod
     def create(
@@ -75,6 +87,13 @@ class GoCi:
         git_container_user_id: Annotated[
             str, Doc("Numeric UID for Git release operations")
         ] = DEFAULT_GIT_CONTAINER_USER_ID,
+        jreleaser_image_registry: Annotated[
+            str, Doc("JReleaser runtime image registry")
+        ] = DEFAULT_JRELEASER_IMAGE_REGISTRY,
+        jreleaser_image_repository: Annotated[
+            str, Doc("JReleaser runtime image repository")
+        ] = DEFAULT_JRELEASER_IMAGE_REPOSITORY,
+        jreleaser_image_tag: Annotated[str, Doc("JReleaser runtime image tag")] = DEFAULT_JRELEASER_IMAGE_TAG,
     ) -> Self:
         """Select the source, tool runtimes, execution users, and CNB builder."""
         return cls(
@@ -90,6 +109,9 @@ class GoCi:
             git_image_repository=git_image_repository,
             git_image_tag=git_image_tag,
             git_container_user_id=git_container_user_id,
+            jreleaser_image_registry=jreleaser_image_registry,
+            jreleaser_image_repository=jreleaser_image_repository,
+            jreleaser_image_tag=jreleaser_image_tag,
         )
 
     @function
@@ -148,31 +170,43 @@ class GoCi:
         registry_service: Annotated[
             dagger.Service | None, Doc("Optional OCI registry service for local publication")
         ] = None,
-        github_repository: Annotated[str | None, Doc("GitHub release destination, currently unsupported")] = None,
+        github_repository: Annotated[str | None, Doc("GitHub release destination as owner/repo")] = None,
         github_token: Annotated[dagger.Secret | None, Doc("GitHub Releases API token")] = None,
+        make_latest: Annotated[bool, Doc("Also publish a newly built image as latest")] = False,
     ) -> str:
-        """Publish a versioned application image and mark the completed release with a Git tag."""
+        """Publish a versioned image, Linux binaries in GitHub Releases, or both."""
         if github_repository is not None:
             validate_github_repository(github_repository)
             if github_token is None:
                 raise ValueError("github_token is required with github_repository")
-            raise ValueError("GitHub Release publication is not supported yet")
-        if image_repository is None:
-            raise ValueError("at least one publication destination is required: image_repository or github_repository")
-        if github_token is not None:
+        elif github_token is not None:
             raise ValueError("github_repository is required with github_token")
+        if make_latest and image_repository is None:
+            raise ValueError("make_latest requires image_repository")
+        if image_repository is None and github_repository is None:
+            raise ValueError("at least one publication destination is required: image_repository or github_repository")
         if bool(registry_login) != bool(registry_password):
             raise ValueError("registry_login and registry_password must be supplied together")
         if not git_remote.strip() or git_remote.startswith("-"):
             raise ValueError("git_remote must be a Git remote name")
 
-        package = await self._go().validate_package(package=package)
         version = await self._release_version(version_file, git_tag_prefix)
-        destination = ImageDestination.create(image_repository, version.image_tag)
+        destination = (
+            ImageDestination.create(image_repository, version.image_tag) if image_repository is not None else None
+        )
 
         git = self._git(git_token, git_host, git_username)
         if not await git.has_clean_worktree():
             raise ValueError("publication requires a clean Git checkout")
+        if github_repository is not None:
+            check_github_remote(github_repository, git_remote, await git.get_remote_url(remote=git_remote))
+            push_urls = (
+                await git.container()
+                .with_exec(["git", "remote", "get-url", "--push", "--all", "--", git_remote])
+                .stdout()
+            )
+            for url in push_urls.splitlines():
+                check_github_remote(github_repository, git_remote, url)
         git = git.with_fetched_refs(remote=git_remote, refspecs=[TAG_REFSPEC], prune=True)
         commit = (await git.get_head_sha()).strip()
         tag_ref = f"refs/tags/{version.git_tag}"
@@ -180,18 +214,34 @@ class GoCi:
         if tag_exists:
             _check_tag_commit(tag_ref, await git.ensure_ref(ref=f"{tag_ref}^{{commit}}"), commit)
 
-        # Dagger caches tag resolution by query within a session.
-        registry = dag.container().with_env_variable("DAGGER_OCI_LOOKUP_ID", uuid4().hex)
-        if registry_login and registry_password is not None:
-            registry = registry.with_registry_auth(
-                registry_address or destination.registry_host, registry_login, registry_password
-            )
-        published = await find_release_image(registry, destination.ref, commit, package, registry_service)
-        if published is not None and tag_exists:
-            return f"skipped: image and release tag already exist\nimage: {published}\nrelease tag: {version.git_tag}"
+        published = None
+        if destination is not None:
+            package = await self._go().validate_package(package=package)
+            # Dagger caches tag resolution by query within a session.
+            registry = dag.container().with_env_variable("DAGGER_OCI_LOOKUP_ID", uuid4().hex)
+            if registry_login and registry_password is not None:
+                registry = registry.with_registry_auth(
+                    registry_address or destination.registry_host, registry_login, registry_password
+                )
+            published = await find_release_image(registry, destination.ref, commit, package, registry_service)
+            if published is not None and tag_exists and github_repository is None:
+                return (
+                    f"skipped: image and release tag already exist\nimage: {published}\nrelease tag: {version.git_tag}"
+                )
 
-        if published is None:
-            published = await self._publish_release_image(package, commit, destination.ref, registry_service)
+        files: dict[str, dagger.File] = {}
+        config = None
+        if github_repository is not None:
+            files = await self._build_release_binaries(package)
+            branch = (await git.get_default_branch(remote=git_remote)).strip()
+            if not branch:
+                raise ValueError(f"Git remote {git_remote!r} has no default branch for JReleaser")
+            config = release_config(github_repository, version, branch, list(files))
+
+        if destination is not None and published is None:
+            published = await self._publish_release_image(
+                package, commit, destination.ref, registry_service, make_latest
+            )
 
         try:
             if not tag_exists:
@@ -206,15 +256,64 @@ class GoCi:
             refs = {ref: sha for sha, ref in (line.split("\t", 1) for line in output.splitlines())}
             _check_tag_commit(tag_ref, refs.get(f"{tag_ref}^{{}}", refs.get(tag_ref)), commit)
         except (dagger.QueryError, ValueError) as error:
-            raise RuntimeError(
-                f"image published as {published}, but release tag {version.git_tag} failed:\n{_diagnostic(error)}"
-            ) from None
-        return f"published: {published}\nrelease tag: {version.git_tag}"
+            prefix = f"image published as {published}, but " if published is not None else ""
+            raise RuntimeError(f"{prefix}release tag {version.git_tag} failed:\n{_diagnostic(error)}") from None
 
-    async def _publish_release_image(self, package: str, commit: str, ref: str, service: dagger.Service | None) -> str:
+        summary = [f"published: {published}"] if published is not None else []
+        summary.append(f"release tag: {version.git_tag}")
+        if github_repository is not None and github_token is not None and config is not None:
+            url = f"https://github.com/{github_repository}/releases/tag/{quote(version.git_tag, safe='/')}"
+            try:
+                await dag.jreleaser(
+                    source=self.source,
+                    image_registry=self.jreleaser_image_registry,
+                    image_repository=self.jreleaser_image_repository,
+                    image_tag=self.jreleaser_image_tag,
+                ).make_release(
+                    config=config,
+                    files=list(files.values()),
+                    git_token=github_token,
+                    git_remote=git_remote,
+                )
+            except dagger.QueryError as error:
+                details = "\n".join(summary)
+                raise RuntimeError(
+                    f"GitHub Release publication failed for {url}:\n{_diagnostic(error)}\n{details}"
+                ) from None
+            summary.append(f"GitHub Release: {url}")
+        return "\n".join(summary)
+
+    async def _build_release_binaries(self, package: str) -> dict[str, dagger.File]:
+        go = self._go()
+        files: dict[str, dagger.File] = {}
+        name = None
+        for platform in BINARY_TARGETS:
+            try:
+                if name is None:
+                    package = await go.validate_package(package=package, target_platform=platform)
+                    name = (await go.module_path() if package == "." else package).rsplit("/", 1)[-1]
+                filename = f"{name}-{platform.replace('/', '-')}"
+                binary = await go.build(package=package, target_platform=platform).with_name(filename).sync()
+            except dagger.QueryError as error:
+                raise ValueError(f"binary build for {platform} failed:\n{_diagnostic(error)}") from None
+            files[filename] = binary
+        return files
+
+    async def _publish_release_image(
+        self, package: str, commit: str, ref: str, service: dagger.Service | None, make_latest: bool
+    ) -> str:
         image = await self.build_image(package=package)
         image = image.with_label(REVISION_LABEL, commit).with_label(PACKAGE_LABEL, package)
-        return await image.publish(ref, registry_service=service)
+        published = await image.publish(ref, registry_service=service)
+        if make_latest:
+            latest = f"{ref.rsplit(':', 1)[0]}:latest"
+            try:
+                await image.publish(latest, registry_service=service)
+            except dagger.QueryError as error:
+                raise RuntimeError(
+                    f"image published as {published}, but publication to {latest} failed:\n{_diagnostic(error)}"
+                ) from None
+        return published
 
     async def _release_version(self, version_file: str, git_tag_prefix: str | None) -> ReleaseVersion:
         version_file = normalize_version_file(version_file)

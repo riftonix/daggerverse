@@ -42,7 +42,9 @@ Uses Cloud Native Buildpacks to detect a compatible buildpack group and build a
 runnable OCI image from an application source directory. `detect` returns the
 detector log. `build` returns a `dagger.Container` that the caller can run or
 publish to a destination registry. Use `--buildpacks-config` to pass an optional
-directory of build-time environment files, one file per variable.
+directory of build-time environment files, one file per variable. To publish the
+same build to multiple tags or registries, call `publish` on the returned container
+once per destination.
 
 - Path: `modules/buildpacks`
 - Typical command: `dagger -m ./modules/buildpacks call --source=../my-app build entrypoint`
@@ -73,6 +75,10 @@ Provides Dagger-native Docker and OCI image primitives for CI workflows, includi
 Provides standalone Go package validation, formatting checks, tests, and
 executable compilation. The module owns the Go image, execution user, and
 separate caches for downloaded modules and build output.
+
+`build` returns the executable as a `dagger.File`; chain `export` to write it to
+the host. Pass `--target-platform=linux/amd64` or `--target-platform=linux/arm64`
+to cross-compile without CGO. Omitting the flag keeps the toolchain defaults.
 
 - Path: `modules/go`
 - Typical command: `dagger -m ./modules/go call --source=../my-app test`
@@ -105,6 +111,15 @@ Builds and validates npm-based Hugo sites without Go or Hugo Modules.
 - Detailed reference: [Hugo module reference](hugo.md)
 - Typical command: `dagger -m ./modules/hugo call --source=./site build --site-base-url=https://example.com/`
 - Reproducible command: `dagger -m ./modules/hugo call --source=./site --image-tag=0.165.0-10.5.5 build --site-base-url=https://example.com/`
+
+## jreleaser
+
+`make-release` runs JReleaser once with a Git checkout, a JSON configuration,
+and prebuilt files. Reference the files by name under `/release-assets` in the
+configuration. Pass the configured provider's token as a Dagger secret.
+
+- Path: `modules/jreleaser`
+- See the [JReleaser module README](../../modules/jreleaser/README.md) for a CLI example and runtime overrides.
 
 ## opentofu
 
@@ -147,17 +162,27 @@ Ready-to-run CI jobs are scenarios, not reusable modules.
 
 ## go-ci scenario
 
-Composes [Go](#go), [Buildpacks](#buildpacks), and [Git](#git) for applications in
+Composes [Go](#go), [Buildpacks](#buildpacks), [Git](#git), and [JReleaser](#jreleaser) for applications in
 a root Go module. Pass the module directory as `--source` and the executable
 package path relative to that directory as `--package`.
 
 - `verify-app` checks formatting, runs the root module's tests, and checks that the selected application compiles.
 - `build-image` returns a runnable container for the selected executable. Callers can publish it explicitly using Dagger's container API.
-- `publish` reads `Current` from the specified Go version file. It uses the version
-  verbatim as the OCI image tag, for example `0.2.0`. The Git release tag is
-  `v0.2.0`, or `kelm/v0.2.0` with `--git-tag-prefix=kelm`. The scenario skips
-  publication when both the image and the remote Git tag match the release. On
-  success, it reports the image reference with its digest and the Git tag.
+- `publish` reads `Current` from `--version-file` in a clean checkout. Select
+  `--image-repository`, `--github-repository`, or both. For version `0.2.0`,
+  the image tag is `0.2.0` and the Git release tag is `v0.2.0` (or `kelm/v0.2.0`
+  with `--git-tag-prefix=kelm`). The result names the Git tag and includes the
+  image digest or GitHub Release URL for each selected destination.
+
+With `--make-latest`, a newly built image is pushed to its version tag first,
+then to `latest`. Reusing a matching image leaves `latest` untouched. An
+image-only call skips publication if both the image and the remote Git tag match.
+
+For GitHub Releases, the scenario builds Linux AMD64 and ARM64 executables
+without CGO. After verifying the remote Git tag, it publishes both binaries
+and a shared SHA-256 checksum file. Retrying for the same commit reuses a
+matching image and uploads the release assets again, replacing same-name files
+when repository policy permits.
 
 ```bash
 dagger -m ./scenarios/go-ci call --source=../my-app verify-app --package=./cmd/my-app
