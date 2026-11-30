@@ -23,7 +23,7 @@ _GIT_REF_FORBIDDEN = re.compile(r"[\x00-\x20\x7f~^:?*\[\\]")
 
 @dataclass(frozen=True)
 class ReleaseVersion:
-    """Versioned tags shared by release destinations."""
+    """Tags for the OCI image and Git release."""
 
     image_tag: str
     git_tag: str
@@ -39,7 +39,7 @@ class ImageDestination:
     @classmethod
     def create(cls, repository: str, tag: str) -> "ImageDestination":
         if not _OCI_TAG.fullmatch(tag):
-            raise ValueError(f"version {tag[1:]!r} cannot be represented as an OCI tag without changing it")
+            raise ValueError(f"version {tag!r} cannot be represented as an OCI tag without changing it")
         host = _parse_image_repository(repository)
         if host in ("docker.io", "index.docker.io"):
             host = "docker.io"
@@ -81,11 +81,11 @@ def parse_release_version(contents: str, git_tag_prefix: str | None) -> ReleaseV
     if not _SEMVER.fullmatch(version):
         raise ValueError(f"invalid version {version!r}; expected unprefixed SemVer")
 
-    image_tag = f"v{version}"
-    prefix = git_tag_prefix or ""
-    git_tag = f"{prefix}/{image_tag}" if prefix else image_tag
+    git_tag = f"v{version}"
+    if git_tag_prefix:
+        git_tag = f"{git_tag_prefix}/{git_tag}"
     _validate_git_tag(git_tag)
-    return ReleaseVersion(image_tag=image_tag, git_tag=git_tag)
+    return ReleaseVersion(image_tag=version, git_tag=git_tag)
 
 
 def _parse_image_repository(image_repository: str) -> str:
