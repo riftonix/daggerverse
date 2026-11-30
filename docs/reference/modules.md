@@ -153,7 +153,11 @@ package path relative to that directory as `--package`.
 
 - `verify-app` checks formatting, runs the root module's tests, and checks that the selected application compiles.
 - `build-image` returns a runnable container for the selected executable. Callers can publish it explicitly using Dagger's container API.
-- `publish-image` reads `Current` from the specified Go version file, publishes the versioned image, and then pushes the Git release tag. An existing remote tag skips publication. A successful push reports the image digest and release tag.
+- `publish` reads `Current` from the specified Go version file. It uses the version
+  verbatim as the OCI image tag, for example `0.2.0`. The Git release tag is
+  `v0.2.0`, or `kelm/v0.2.0` with `--git-tag-prefix=kelm`. The scenario skips
+  publication when both the image and the remote Git tag match the release. On
+  success, it reports the image reference with its digest and the Git tag.
 
 ```bash
 dagger -m ./scenarios/go-ci call --source=../my-app verify-app --package=./cmd/my-app

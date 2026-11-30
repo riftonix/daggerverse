@@ -53,7 +53,7 @@ dagger -m ./scenarios/go-ci call \
     --address=ghcr.io \
     --username="$GITHUB_ACTOR" \
     --secret=env://GITHUB_TOKEN \
-  publish --address=ghcr.io/riftonix/kelm:v1.0.0
+  publish --address=ghcr.io/riftonix/kelm:1.0.0
 ```
 
 The scenario uses the public
@@ -77,9 +77,10 @@ build metadata such as `0.1.4+build.1` are rejected. The version file path must
 stay within `source`, and `--image-repository` must be a fully qualified
 repository without a URL scheme, tag, or digest.
 
-The image destination is `<image-repository>:v<version>`. The Git release tag is
+The image destination is `<image-repository>:<version>`. The Git release tag is
 `v<version>` by default, or `<prefix>/v<version>` when `--git-tag-prefix` is set.
-For Kelm:
+For example, Kelm version `0.2.0` produces `ghcr.io/riftonix/kelm:0.2.0` and Git
+tag `v0.2.0` (`kelm/v0.2.0` with `--git-tag-prefix=kelm`):
 
 ```bash
 dagger -m ./scenarios/go-ci call \
