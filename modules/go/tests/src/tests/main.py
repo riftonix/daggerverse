@@ -21,6 +21,7 @@ class Tests:
         await self.validate_package()
         await self.check_format()
         await self.test_and_build()
+        await self.cross_compile()
         await self.verify_runtime()
         await self.verify_toolchain_override()
 
@@ -98,6 +99,24 @@ class Tests:
         await missing_main.test()
         await _assert_failure(missing_main.build(package=".").sync(), "go build failed", "main is undeclared")
         await _assert_failure(go.build(package="./internal/greeting").sync(), "expected a main package")
+
+    @function
+    async def cross_compile(self) -> None:
+        """Inspect both binaries without running them on the host architecture."""
+        go = dag.go(source=_app_fixture())
+        runtime = dag.container().from_(f"docker.io/library/golang:{COMPATIBLE_GO_IMAGE_TAG}")
+        for architecture in ("amd64", "arm64"):
+            target = f"linux/{architecture}"
+            binary = go.build(package=".", target_platform=target)
+            build_info = (
+                await runtime.with_mounted_file("/app", binary).with_exec(["go", "version", "-m", "/app"]).stdout()
+            )
+            for setting in ("GOOS=linux", f"GOARCH={architecture}", "CGO_ENABLED=0"):
+                TestCase().assertIn(f"build\t{setting}", build_info)
+        await _assert_failure(
+            go.build(package=".", target_platform="darwin/arm64").sync(), "unsupported target_platform"
+        )
+        TestCase().assertEqual("example.com/go-tool-test", await go.module_path())
 
     @function
     async def verify_runtime(self) -> None:

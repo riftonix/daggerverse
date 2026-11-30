@@ -12,7 +12,12 @@ dagger -m ./modules/go call --source=../my-app build --package=./cmd/my-app expo
 - `validate-package` returns the normalized path of a single `main` package in the root module. Use `.` for a root application.
 - `check-format` reports files that need `gofmt` outside `.git` and `vendor`, without changing them.
 - `test` runs `go test ./...` from the root module and returns the test output.
+- `module-path` returns the declared module path from the root `go.mod`.
 - `build` compiles the selected executable and returns it as a `dagger.File`. Chain `export` to write it to the host.
+
+Pass `--target-platform=linux/amd64` or `--target-platform=linux/arm64` to `build`
+to cross-compile with `CGO_ENABLED=0`. Without this option, `build` uses the
+Go runtime's normal platform and CGO settings.
 
 ## Runtime
 

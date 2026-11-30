@@ -18,6 +18,7 @@ RUNTIME_DIR = "/tmp/dagger-go"
 TMPDIR = f"{RUNTIME_DIR}/tmp"
 MODULE_CACHE = "/cache/go/mod"
 BUILD_CACHE = "/cache/go/build"
+TARGET_PLATFORMS = ("linux/amd64", "linux/arm64")
 
 LIST_PACKAGE = r"""
 root=$(pwd -P)
@@ -64,12 +65,10 @@ class Go:
     async def validate_package(
         self,
         package: Annotated[str, Doc("One main package directory relative to the module root")],
+        target_platform: Annotated[str | None, Doc("Validate without CGO for the selected target")] = None,
     ) -> str:
         """Validate a local executable package and return its normalized path."""
-        package = _normalize_package(package)
-        await self._require_module()
-        await _check_package(self._runtime(), package)
-        return package
+        return await self._validate_package(package, self._build_runtime(target_platform))
 
     @function
     async def check_format(self) -> None:
@@ -85,16 +84,43 @@ class Go:
         return await _run(self._runtime(), ["go", "test", "-buildvcs=false", "./..."], "go test ./...")
 
     @function
+    async def module_path(self) -> str:
+        """Return the declared module path from the root go.mod."""
+        await self._require_module()
+        return (await _run(self._runtime(), ["go", "list", "-m", "-f", "{{.Path}}"], "go list -m")).strip()
+
+    @function
     async def build(
         self,
         package: Annotated[str, Doc("One main package directory relative to the module root")],
+        target_platform: Annotated[str | None, Doc("Cross-compile without CGO for linux/amd64 or linux/arm64")] = None,
     ) -> dagger.File:
         """Compile a local executable and return the binary file."""
-        package = await self.validate_package(package)
+        runtime = self._build_runtime(target_platform)
+        package = await self._validate_package(package, runtime)
         output = f"{TMPDIR}/app"
-        built = self._runtime().with_exec(["go", "build", "-buildvcs=false", "-o", output, package])
+        built = runtime.with_exec(["go", "build", "-buildvcs=false", "-o", output, package])
         await _command_output(built, "go build")
         return built.file(output)
+
+    def _build_runtime(self, target_platform: str | None) -> dagger.Container:
+        if target_platform is None:
+            return self._runtime()
+        if target_platform not in TARGET_PLATFORMS:
+            raise ValueError(f"unsupported target_platform {target_platform!r}; expected linux/amd64 or linux/arm64")
+        target_os, target_arch = target_platform.split("/")
+        return (
+            self._runtime()
+            .with_env_variable("GOOS", target_os)
+            .with_env_variable("GOARCH", target_arch)
+            .with_env_variable("CGO_ENABLED", "0")
+        )
+
+    async def _validate_package(self, package: str, runtime: dagger.Container) -> str:
+        package = _normalize_package(package)
+        await self._require_module()
+        await _check_package(runtime, package)
+        return package
 
     async def _require_module(self) -> None:
         if not await self.source.exists("go.mod", expected_type=dagger.ExistsType.REGULAR_TYPE):

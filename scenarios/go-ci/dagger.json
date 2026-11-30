@@ -16,6 +16,10 @@
     {
       "name": "git",
       "source": "../../modules/git"
+    },
+    {
+      "name": "jreleaser",
+      "source": "../../modules/jreleaser"
     }
   ]
 }
