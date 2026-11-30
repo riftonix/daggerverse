@@ -25,6 +25,161 @@ dagger -m ./scenarios/go-ci call --source=../kelm verify-app --package=./cmd/kel
 dagger -m ./scenarios/go-ci call --source=../kafgres verify-app --package=./cmd/kafgres
 ```
 
+## Build and publish an image
+
+`build-image` validates the same package selection as `verify-app`, then builds a
+runnable application image with Cloud Native Buildpacks. It passes the full
+module root to the builder and sets Paketo's `BP_GO_TARGETS` to the normalized
+package path. Git metadata is excluded from the build source. The returned
+container is not published automatically.
+
+Inspect the image entrypoint to evaluate a build:
+
+```bash
+dagger -m ./scenarios/go-ci call \
+  --source=../kelm \
+  build-image --package=./cmd/kelm \
+  entrypoint
+```
+
+Publish the returned container through Dagger, adding registry authentication
+when required:
+
+```bash
+dagger -m ./scenarios/go-ci call \
+  --source=../kelm \
+  build-image --package=./cmd/kelm \
+  with-registry-auth \
+    --address=ghcr.io \
+    --username="$GITHUB_ACTOR" \
+    --secret=env://GITHUB_TOKEN \
+  publish --address=ghcr.io/riftonix/kelm:v1.0.0
+```
+
+The scenario uses the public
+`docker.io/paketobuildpacks/builder-jammy-base` builder pinned in
+[`src/go_ci/main.py`](src/go_ci/main.py). Override it with
+`--buildpacks-image-registry`, `--buildpacks-image-repository`, or
+`--buildpacks-image-tag` before `build-image`. An alternate builder must support
+CNB Platform API `0.13` and honor `BP_GO_TARGETS`.
+
+## Publish a versioned release
+
+`publish-image` reads one standalone top-level declaration such as
+`const Current = "0.1.4"` from `--version-file`. The value must be unprefixed
+SemVer and must remain unchanged when used in an OCI tag, so versions containing
+build metadata such as `0.1.4+build.1` are rejected. The version file path must
+stay within `source`, and `--image-repository` must be a fully qualified
+repository without a URL scheme, tag, or digest.
+
+The image destination is `<image-repository>:v<version>`. The Git release tag is
+`v<version>` by default, or `<prefix>/v<version>` when `--git-tag-prefix` is set.
+For Kelm:
+
+```bash
+dagger -m ./scenarios/go-ci call \
+  --source=../kelm \
+  publish-image \
+    --package=./cmd/kelm \
+    --version-file=internal/version/version.go \
+    --image-repository=ghcr.io/riftonix/kelm \
+    --registry-login="$GITHUB_ACTOR" \
+    --registry-password=env://GITHUB_TOKEN \
+    --git-token=env://GITHUB_TOKEN
+```
+
+`--registry-login` and `--registry-password` are an optional pair. By default,
+authentication uses the image repository's host and optional port; override it
+with `--registry-address`. Git authentication is independent. It uses
+`--git-token` with `--git-host=github.com`, `--git-username=x-access-token`, and
+`--git-remote=origin` by default. Credentials are not passed to Buildpacks or
+included in the build source.
+
+The scenario fetches and prunes remote tags before each attempt. An existing
+release tag returns a successful skip before image construction and registry
+authentication. Otherwise it builds and publishes the image first, then pushes a
+non-forced lightweight Git tag pointing at the checkout's `HEAD`. Success returns
+the published reference with its digest and the release tag.
+
+A build or OCI failure creates no Git tag. If image publication succeeds but Git
+tagging fails, the error includes the published image reference and the Git
+diagnostic. Retry the same checkout: an existing remote tag skips the completed
+release, while a missing tag allows the same versioned image to be published
+again before tagging. Serialize attempts for the same release because OCI and
+Git are separate systems.
+
+Release tagging uses the local [Git module](../../modules/git/README.md) with the
+public `docker.io/alpine/git` runtime pinned in
+[`src/go_ci/main.py`](src/go_ci/main.py). Set `--git-image-registry`,
+`--git-image-repository`, `--git-image-tag`, or `--git-container-user-id` before
+`publish-image` to select a mirror, another compatible runtime, or a different
+numeric UID. These Git settings are only needed by `publish-image`, not by
+`verify-app` or `build-image`.
+
+### Kelm GitHub Actions pattern
+
+Pin `GO_CI_SCENARIO` to the new `scenarios/go-ci/vX.Y.Z` release created after
+these changes pass. The following workflow belongs in Kelm as
+`.github/workflows/publish.yaml`; replace `vX.Y.Z` with that release. It runs on
+pushes to `master` affecting the version file, checks out the pushed commit, and
+runs `verify-app` before one `publish-image` call with the same source and
+package. Verification still runs when the release itself will skip.
+
+```yaml
+name: Publish
+
+on:
+  push:
+    branches: [master]
+    paths: [internal/version/version.go]
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: kelm-release
+  cancel-in-progress: false
+
+env:
+  DAGGER_VERSION: 0.21.11
+  GO_CI_SCENARIO: github.com/riftonix/daggerverse/scenarios/go-ci@scenarios/go-ci/vX.Y.Z
+
+jobs:
+  publish:
+    name: Publish Go application
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Dagger
+        uses: dagger/dagger-for-github@v8.4.1
+        with:
+          version: ${{ env.DAGGER_VERSION }}
+      - name: Verify Go application
+        run: dagger -m "$GO_CI_SCENARIO" call --source=. verify-app --package=./cmd/kelm
+      - name: Publish Go application
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          dagger -m "$GO_CI_SCENARIO" \
+            call \
+            --source=. \
+            publish-image \
+            --package=./cmd/kelm \
+            --version-file=internal/version/version.go \
+            --image-repository=ghcr.io/riftonix/kelm \
+            --registry-login='${{ github.actor }}' \
+            --registry-password=env://GITHUB_TOKEN \
+            --git-token=env://GITHUB_TOKEN
+```
+
+Keep Kelm's existing pull request workflow and its read-only `contents`
+permission unchanged.
+
 ## Override the Go runtime
 
 The scenario delegates the Go checks to the local [Go module](../../modules/go/README.md).

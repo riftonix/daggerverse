@@ -8,6 +8,14 @@
     {
       "name": "go",
       "source": "../../modules/go"
+    },
+    {
+      "name": "buildpacks",
+      "source": "../../modules/buildpacks"
+    },
+    {
+      "name": "git",
+      "source": "../../modules/git"
     }
   ]
 }

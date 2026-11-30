@@ -5,6 +5,8 @@ from unittest import TestCase
 
 from dagger import Directory, ExecError, QueryError, dag, function, object_type
 
+from . import release
+
 APP_PACKAGE = "./cmd/app"
 # renovate: datasource=docker depName=library/golang versioning=regex:^(?<compatibility>1\.26)\.(?<patch>\d+)$
 COMPATIBLE_GO_IMAGE_TAG = "1.26.11"
@@ -21,6 +23,14 @@ class Tests:
         await self.verify_runtime_overrides()
         await self.report_formatting_failure()
         await self.report_test_and_build_failures()
+        await self.build_embedded_app()
+        await self.reject_invalid_image_package()
+        await release.reject_invalid_release_inputs()
+        await release.skip_existing_remote_tags()
+        await release.reject_git_lookup_failure()
+        await release.publish_with_local_only_tag()
+        await release.stop_on_build_and_registry_failures()
+        await release.report_git_push_failure()
 
     @function
     async def verify_embedded_app(self) -> None:
@@ -69,6 +79,19 @@ class Tests:
         await _assert_failure(
             dag.go_ci(source=missing_main).verify_app(package=APP_PACKAGE), "go build failed", "main is undeclared"
         )
+
+    @function
+    async def build_embedded_app(self) -> None:
+        """Build the nested application and run its default image process."""
+        image = await dag.go_ci(source=_app_fixture()).build_image(package="cmd/./app").sync()
+        output = await image.with_exec([], use_entrypoint=True).stdout()
+        TestCase().assertEqual("Hello from the embedded file.\n", output)
+
+    @function
+    async def reject_invalid_image_package(self) -> None:
+        """Reject a non-executable package before image construction."""
+        image = dag.go_ci(source=_app_fixture()).build_image(package="./internal/greeting")
+        await _assert_failure(image.sync(), "expected a main package in the root Go module")
 
 
 def _app_fixture() -> Directory:

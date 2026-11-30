@@ -17,10 +17,14 @@ The main documentation source is [docs/README.md](docs/README.md). It includes t
 
 ## Modules
 
+- **buildpacks** - detect application buildpacks and build runnable OCI images without a Dockerfile.
+  - https://github.com/riftonix/daggerverse/modules/buildpacks
 - **docker** - Dagger-native Docker and OCI image build, smoke check, registry auth, and publish primitives.
   - https://github.com/riftonix/daggerverse/modules/docker
 - **git** - detect changed paths/directories in a git repository.
   - https://github.com/riftonix/daggerverse/modules/git
+- **go** - validate Go packages, check formatting, run tests, and compile applications.
+  - https://github.com/riftonix/daggerverse/modules/go
 - **helm** - linting, templating, packaging, and publishing Helm charts.
   - https://github.com/riftonix/daggerverse/modules/helm
 - **helm-unittest** - run Helm chart unit tests with the public helm-unittest runtime.
@@ -38,6 +42,8 @@ The main documentation source is [docs/README.md](docs/README.md). It includes t
 
 - **container-images** - portable image verification and publication workflow using explicit context paths and image references.
   - https://github.com/riftonix/daggerverse/scenarios/container-images
+- **go-ci** - portable Go verification, Buildpacks image builds, and versioned image releases with Git tags.
+  - https://github.com/riftonix/daggerverse/scenarios/go-ci
 - **helm-ci** - portable Helm chart verification and publication workflow using the Helm and Git modules.
   - https://github.com/riftonix/daggerverse/scenarios/helm-ci
 - **static-site** - provider-neutral static-site verification and rendering workflow backed by static-site engine modules.

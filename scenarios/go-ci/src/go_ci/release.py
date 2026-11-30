@@ -1,0 +1,115 @@
+"""Parse and validate versioned Go image release inputs."""
+
+import posixpath
+import re
+from dataclasses import dataclass
+
+_VERSION_DECLARATION = re.compile(
+    r'^const[ \t]+Current[ \t]*=[ \t]*"([^"\r\n]*)"[ \t]*$',
+    re.MULTILINE,
+)
+_SEMVER = re.compile(
+    r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
+    r"(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)"
+    r"(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?"
+    r"(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?"
+)
+_OCI_TAG = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")
+_REPOSITORY_HOST = re.compile(r"(?:localhost|[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?)(?::[0-9]+)?")
+_REPOSITORY_COMPONENT = re.compile(r"[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*")
+_GIT_REF_FORBIDDEN = re.compile(r"[\x00-\x20\x7f~^:?*\[\\]")
+
+
+@dataclass(frozen=True)
+class ReleasePlan:
+    """Validated OCI and Git destinations for one release."""
+
+    image_ref: str
+    git_tag: str
+    registry_host: str
+
+
+def normalize_version_file(version_file: str) -> str:
+    """Return a safe file path relative to the source root."""
+    normalized = posixpath.normpath(version_file)
+    if (
+        not version_file.strip()
+        or version_file.startswith("/")
+        or normalized in (".", "..")
+        or normalized.startswith("../")
+        or "\0" in version_file
+    ):
+        raise ValueError(f"invalid version_file {version_file!r}; expected a file path relative to source")
+    return normalized
+
+
+def parse_release(contents: str, image_repository: str, git_tag_prefix: str | None) -> ReleasePlan:
+    """Derive versioned OCI and Git references from a Go version declaration."""
+    declarations = list(_VERSION_DECLARATION.finditer(contents))
+    if len(declarations) != 1:
+        raise ValueError(
+            'version file must contain exactly one standalone top-level declaration: const Current = "..."'
+        )
+
+    version = declarations[0].group(1)
+    if not _SEMVER.fullmatch(version):
+        raise ValueError(f"invalid version {version!r}; expected unprefixed SemVer")
+
+    image_tag = f"v{version}"
+    if not _OCI_TAG.fullmatch(image_tag):
+        raise ValueError(f"version {version!r} cannot be represented as an OCI tag without changing it")
+
+    host, _ = _parse_image_repository(image_repository)
+    prefix = git_tag_prefix or ""
+    git_tag = f"{prefix}/{image_tag}" if prefix else image_tag
+    _validate_git_tag(git_tag)
+    return ReleasePlan(
+        image_ref=f"{image_repository}:{image_tag}",
+        git_tag=git_tag,
+        registry_host=host,
+    )
+
+
+def _parse_image_repository(image_repository: str) -> tuple[str, str]:
+    if (
+        not image_repository
+        or image_repository != image_repository.strip()
+        or "://" in image_repository
+        or "@" in image_repository
+        or any(character.isspace() for character in image_repository)
+    ):
+        raise ValueError(
+            f"invalid image_repository {image_repository!r}; expected a fully qualified repository without a tag or digest"
+        )
+
+    parts = image_repository.split("/")
+    if len(parts) < 2 or any(not part for part in parts):
+        raise ValueError(f"invalid image_repository {image_repository!r}; expected registry host and repository path")
+
+    host = parts[0]
+    hostname = host.split(":", 1)[0]
+    if not _REPOSITORY_HOST.fullmatch(host) or (hostname != "localhost" and "." not in hostname and ":" not in host):
+        raise ValueError(f"invalid image_repository {image_repository!r}; registry host must be fully qualified")
+
+    path = "/".join(parts[1:])
+    if any(not _REPOSITORY_COMPONENT.fullmatch(component) for component in parts[1:]):
+        raise ValueError(
+            f"invalid image_repository {image_repository!r}; expected a lowercase repository without a tag or digest"
+        )
+    return host, path
+
+
+def _validate_git_tag(git_tag: str) -> None:
+    components = git_tag.split("/")
+    invalid = (
+        not git_tag
+        or git_tag == "@"
+        or git_tag.startswith("/")
+        or git_tag.endswith(("/", "."))
+        or ".." in git_tag
+        or "@{" in git_tag
+        or _GIT_REF_FORBIDDEN.search(git_tag) is not None
+        or any(not component or component.startswith(".") or component.endswith(".lock") for component in components)
+    )
+    if invalid:
+        raise ValueError(f"invalid Git release tag {git_tag!r}")
