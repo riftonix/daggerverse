@@ -418,7 +418,9 @@ class SyntheticGitRepos:
                         "mkdir -p services/api services/web packages/shared docs && "
                         "printf 'api\\n' > services/api/app.py && "
                         "printf 'web\\n' > services/web/app.py && "
+                        "printf 'move me\\n' > services/web/old.py && "
                         "printf 'shared\\n' > packages/shared/lib.py && "
+                        "printf 'remove me\\n' > packages/shared/old.py && "
                         "printf 'docs\\n' > docs/readme.md && "
                         "git add . && git commit -m base"
                     ),

@@ -4,16 +4,16 @@
 
 Pull request CI is defined in `.github/workflows/ci.yaml`.
 
-The workflow targets pull requests to the repository default branch and uses `dagger/dagger-for-github` with Dagger CLI `0.20.8`.
+The workflow targets pull requests to the repository default branch and uses `dagger/dagger-for-github` with the repository-aligned Dagger CLI version.
 
-CI discovers tested modules and scenarios by looking for:
+The `prepare-targets` job uses the local `modules/git` module to compare the pull request merge commit with its first parent. All directly changed modules and scenarios that still exist in the merge commit enter the test matrix. Each component must provide its test manifest:
 
 ```text
 modules/<module>/tests/dagger.json
 scenarios/<scenario>/tests/dagger.json
 ```
 
-Only components with that file are included in the test matrix. Modules or scenarios without Dagger test modules are skipped instead of failing CI.
+If a selected component is missing its test manifest or does not expose a callable `all()`, CI fails. Changes to `Makefile` or `.github/workflows/ci.yaml` select all components. If the matrix is empty, CI skips the test job. The `quality` job still runs repository-wide checks.
 
 ## Test Layout
 

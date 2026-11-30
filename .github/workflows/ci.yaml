@@ -41,8 +41,8 @@ jobs:
       - name: Check Dagger version alignment
         run: make check-dagger-version
 
-  prepare-tests:
-    name: Prepare tests
+  prepare-targets:
+    name: Prepare test targets
     runs-on: ubuntu-latest
 
     outputs:
@@ -51,35 +51,52 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
 
-      - name: List components with tests
+      - name: Set up Dagger
+        uses: dagger/dagger-for-github@v8.4.1
+        with:
+          version: ${{ env.DAGGER_VERSION }}
+
+      - name: Find changed components
         id: components
+        shell: bash
         run: |
+          # HEAD is the PR merge commit; its first parent is the base used to build it.
           components="$(
-            {
-              find modules -mindepth 2 -maxdepth 2 -path 'modules/*/tests' -type d \
-                -exec sh -c 'test -f "$1/dagger.json" && printf "module\t%s\n" "$(basename "$(dirname "$1")")"' sh {} \;
-              if [ -d scenarios ]; then
-                find scenarios -mindepth 2 -maxdepth 2 -path 'scenarios/*/tests' -type d \
-                  -exec sh -c 'test -f "$1/dagger.json" && printf "scenario\t%s\n" "$(basename "$(dirname "$1")")"' sh {} \;
-              fi
-            } | sort
+            dagger -m ./modules/git call --silent --json --source=. \
+              get-changed-components \
+              --base-ref=HEAD^1 \
+              --head-ref=HEAD \
+              --component-roots='modules/*' \
+              --component-roots='scenarios/*' \
+              --shared-paths='.github/workflows/ci.yaml' \
+              --shared-paths=Makefile
           )"
-          json="$(printf '%s\n' "$components" | python3 -c 'import json, sys; print(json.dumps([{"kind": parts[0], "name": parts[1]} for line in sys.stdin if (parts := line.strip().split("\t", 1)) and len(parts) == 2]))')"
-          echo "components=$json" >> "$GITHUB_OUTPUT"
+          {
+            echo 'components<<EOF'
+            echo "$components"
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
 
   test:
     name: Test
     runs-on: ubuntu-latest
-    needs: prepare-tests
+    needs: prepare-targets
+    if: ${{ fromJson(needs.prepare-targets.outputs.components)[0] != null }}
     strategy:
       fail-fast: false
       matrix:
-        component: ${{ fromJson(needs.prepare-tests.outputs.components) }}
+        component: ${{ fromJson(needs.prepare-targets.outputs.components) }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
 
       - name: Set up Dagger
         uses: dagger/dagger-for-github@v8.4.1
@@ -87,14 +104,18 @@ jobs:
           version: ${{ env.DAGGER_VERSION }}
 
       - name: Run component tests
-        run: make tests "${{ matrix.component.kind }}" "${{ matrix.component.name }}"
+        env:
+          COMPONENT: ${{ matrix.component }}
+        run: |
+          root="${COMPONENT%%/*}"
+          make tests "${root%s}" "${COMPONENT#*/}"
 
   ci-passed:
     name: CI Passed
     runs-on: ubuntu-latest
     needs:
       - quality
-      - prepare-tests
+      - prepare-targets
       - test
     if: ${{ always() }}
 
@@ -102,9 +123,14 @@ jobs:
       - name: Check CI jobs
         env:
           QUALITY_RESULT: ${{ needs.quality.result }}
-          PREPARE_TESTS_RESULT: ${{ needs.prepare-tests.result }}
+          PREPARE_TARGETS_RESULT: ${{ needs.prepare-targets.result }}
+          HAS_COMPONENTS: ${{ fromJson(needs.prepare-targets.outputs.components || '[]')[0] != null }}
           TEST_RESULT: ${{ needs.test.result }}
         run: |
           test "$QUALITY_RESULT" = success
-          test "$PREPARE_TESTS_RESULT" = success
-          test "$TEST_RESULT" = success
+          test "$PREPARE_TARGETS_RESULT" = success
+          if [ "$HAS_COMPONENTS" = true ]; then
+            test "$TEST_RESULT" = success
+          else
+            test "$TEST_RESULT" = skipped
+          fi
