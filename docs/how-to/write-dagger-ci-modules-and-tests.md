@@ -261,14 +261,14 @@ DAGGER_NO_NAG=1 DO_NOT_TRACK=1 dagger call --progress=plain all
 
 ## CI Expectations
 
-Pull request CI discovers tested modules and scenarios with:
+Every module and scenario must provide a Dagger test module at:
 
 ```text
 modules/<module>/tests/dagger.json
 scenarios/<scenario>/tests/dagger.json
 ```
 
-Only those components are included in the test matrix. Components without Dagger test modules are skipped until tests are added.
+Pull request CI fails if a selected component has no test module or its `all()` cannot be called. If there are no implemented test cases and no component-specific requirements mandate checks, expose a public `async def all(self) -> None:` with a `pass` body.
 
 CI should call the same `Makefile` entrypoints used by local development. Do not duplicate module-specific raw Dagger calls in workflow YAML.
 

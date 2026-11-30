@@ -10,6 +10,7 @@ class ComponentTests(SyntheticGitRepos):
         await self.components_from_explicit_roots()
         await self.components_from_glob_like_roots()
         await self.changed_components_from_component_roots()
+        await self.changed_components_from_deletions_and_moves()
         await self.shared_path_change_returns_all_components()
         await self.single_component_change_returns_repository_root()
 
@@ -65,6 +66,21 @@ class ComponentTests(SyntheticGitRepos):
         test_case.assertEqual(["packages/shared", "services/api"], explicit_components)
         test_case.assertEqual(["packages/shared", "services/api"], glob_components)
         test_case.assertEqual([], unchanged_components)
+
+    async def changed_components_from_deletions_and_moves(self) -> None:
+        """Select components for removed files and both ends of a move."""
+        repo = (
+            self.repo_with_changed_components()
+            .with_exec(["git", "checkout", "-b", "move", "main"])
+            .with_exec(["git", "mv", "services/web/old.py", "services/api/moved.py"])
+            .with_exec(["git", "rm", "packages/shared/old.py"])
+            .with_exec(["git", "commit", "-m", "remove and move files"])
+        )
+        components = await self.git(repo.directory("/work/repo")).get_changed_components(
+            base_ref="main", head_ref="move", component_roots=["services/*", "packages/*"]
+        )
+
+        TestCase().assertEqual(["packages/shared", "services/api", "services/web"], components)
 
     async def shared_path_change_returns_all_components(self) -> None:
         """Return all discovered components when a shared path changes."""

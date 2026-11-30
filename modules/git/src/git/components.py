@@ -77,19 +77,10 @@ class Components:
             return False
 
     async def _get_changed_files(self, base_ref: str, head_ref: str) -> list[str]:
-        cmd = [
-            "git",
-            "diff",
-            "--name-only",
-            "--find-renames",
-            "--find-copies",
-            "--find-copies-harder",
-            "--diff-filter=ACMRTUXB",
-            base_ref,
-            head_ref,
-        ]
+        # Report a move as a deletion and an addition so both components are selected.
+        cmd = ["git", "diff", "--name-only", "-z", "--no-renames", base_ref, head_ref, "--"]
         output = await self.git.container().with_exec(cmd).stdout()
-        return [line.strip() for line in output.splitlines() if line.strip()]
+        return [path for path in output.split("\0") if path]
 
 
 def has_glob_meta(pattern: str) -> bool:

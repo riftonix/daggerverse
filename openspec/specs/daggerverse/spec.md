@@ -60,18 +60,14 @@ The repository SHALL keep current-state specifications separate from planned cha
 The repository SHALL expose supported local and CI workflows through the root `Makefile`.
 
 #### Scenario: Run module tests
-- **WHEN** a user or CI needs to run tests for a module with a Dagger test module
+- **WHEN** a user or CI needs to run tests for a module
 - **THEN** the tests SHALL be runnable with `make tests module <module-name>`
 - **AND** the target SHALL call the module test aggregate function
 
 #### Scenario: Run scenario tests
-- **WHEN** a user or CI needs to run tests for a scenario with a Dagger test module
+- **WHEN** a user or CI needs to run tests for a scenario
 - **THEN** the tests SHALL be runnable with `make tests scenario <scenario-name>`
 - **AND** the target SHALL call the scenario test aggregate function
-
-#### Scenario: Scenario has no tests
-- **WHEN** a scenario has no Dagger test module
-- **THEN** CI discovery SHALL NOT fail only because that scenario has no tests
 
 #### Scenario: Remove legacy shorthand test command
 - **WHEN** a user runs a legacy module-only shorthand such as `make tests docker`
@@ -101,14 +97,18 @@ The repository SHALL expose supported local and CI workflows through the root `M
 
 ### Requirement: Dagger-native module tests
 
-When module-specific tests are added for a reusable Dagger module, the repository SHALL implement them as a neighboring Dagger test module.
+Every Dagger module under `modules/` and every Dagger scenario under `scenarios/` SHALL have a neighboring Dagger test module with a `tests/dagger.json` manifest and a callable public `all()` function.
 
-#### Scenario: Add tests for a module
-- **WHEN** tests are added for `modules/<module-name>`
-- **THEN** the tests SHOULD live under `modules/<module-name>/tests`
-- **AND** the test directory SHOULD be a Dagger module
+#### Scenario: Add a module or scenario
+- **WHEN** a module or scenario is added
+- **THEN** its test module SHALL live under the component's `tests/` directory
 - **AND** the test module SHOULD depend on the parent module through a local dependency
 - **AND** test functions SHOULD call the parent module public API rather than shelling out to the Dagger CLI to call the parent module
+
+#### Scenario: A component has no implemented test cases
+- **WHEN** a component has no implemented test cases and no component-specific requirement mandates checks
+- **THEN** its test module MAY expose a no-op `async def all(self) -> None:` with a `pass` body
+- **AND** the public `all()` function SHALL still be callable by CI
 
 #### Scenario: Document test implementation guidance
 - **WHEN** a contributor needs to add Dagger-native tests for a module
@@ -121,10 +121,9 @@ When module-specific tests are added for a reusable Dagger module, the repositor
 - **THEN** the same implementation step SHALL add or update Dagger-native tests for that feature
 - **AND** the Git test module SHALL remain runnable with `make tests module git`
 
-#### Scenario: Run all tests for a tested module
-- **WHEN** a module has a Dagger test module
-- **THEN** the test module SHOULD expose an aggregate function suitable for CI
-- **AND** the aggregate function SHOULD run the module checks that are expected to gate pull requests
+#### Scenario: Run implemented test cases
+- **WHEN** a component has implemented checks that are expected to gate pull requests
+- **THEN** the aggregate `all()` function SHOULD run those checks
 
 ### Requirement: Helm module Dagger tests
 
@@ -159,18 +158,13 @@ The Helm module SHALL have a Dagger test module that verifies the existing fixtu
 
 ### Requirement: GitHub pull request CI for available module tests
 
-The repository SHALL run the in-scope Dagger module tests in GitHub Actions for pull requests targeting the repository default branch.
+The repository SHALL run the Dagger tests for affected modules in GitHub Actions for pull requests targeting the repository default branch.
 
 #### Scenario: Pull request targets default branch
 - **WHEN** a pull request targets the repository default branch
-- **THEN** GitHub Actions SHALL discover modules with Dagger test modules
-- **AND** GitHub Actions SHALL run each discovered module through `make tests module <module-name>`
+- **THEN** GitHub Actions SHALL discover affected modules
+- **AND** GitHub Actions SHALL run each selected module through `make tests module <module-name>`
 - **AND** the workflow SHALL use the repository-aligned Dagger CLI version
-
-#### Scenario: A module does not yet have Dagger tests
-- **WHEN** a module has no Dagger test module
-- **THEN** GitHub Actions SHALL NOT fail only because that module has no tests
-- **AND** the module MAY be skipped until tests are added for it
 
 #### Scenario: Module tests fail
 - **WHEN** a module Dagger test fails in pull request CI
@@ -178,16 +172,37 @@ The repository SHALL run the in-scope Dagger module tests in GitHub Actions for 
 
 ### Requirement: GitHub pull request CI for available scenario tests
 
-The repository SHALL run available Dagger scenario tests in GitHub Actions for pull requests targeting the repository default branch.
+The repository SHALL run the Dagger tests for affected scenarios in GitHub Actions for pull requests targeting the repository default branch.
 
 #### Scenario: Pull request targets default branch
 - **WHEN** a pull request targets the repository default branch
-- **THEN** GitHub Actions SHALL discover scenarios with Dagger test modules under `scenarios/<scenario-name>/tests`
-- **AND** GitHub Actions SHALL run each discovered scenario test aggregate function
+- **THEN** GitHub Actions SHALL discover affected scenarios
+- **AND** GitHub Actions SHALL run each selected scenario test aggregate function
 
 #### Scenario: Scenario tests fail
 - **WHEN** a scenario Dagger test fails in pull request CI
 - **THEN** the pull request CI SHALL fail
+
+### Requirement: Pull request CI selects affected test targets
+
+The system SHALL select test targets from the changes introduced by the pull request in the merge commit that CI tests.
+
+#### Scenario: A component changes
+- **WHEN** the pull request adds, changes, or removes a file in a module or scenario
+- **THEN** CI SHALL select that component if it still exists in the merge commit
+- **AND** moving a file between components SHALL affect both components
+
+#### Scenario: Shared test infrastructure changes
+- **WHEN** the pull request changes the CI workflow or the root Makefile
+- **THEN** CI SHALL select all modules and scenarios in the merge commit
+
+#### Scenario: A selected component has no callable test module
+- **WHEN** a selected component is missing `tests/dagger.json` or its public `all()` function cannot be called
+- **THEN** the pull request CI SHALL fail
+
+#### Scenario: No test targets are affected
+- **WHEN** target selection succeeds with an empty matrix
+- **THEN** CI SHALL skip the test job and continue to require successful repository-wide quality checks
 
 ### Requirement: Scenario publication workflow
 
