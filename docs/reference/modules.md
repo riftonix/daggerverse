@@ -36,6 +36,18 @@ For Renovate synchronization, duplicate runtime image defaults are allowed when
 all occurrences are tracked from the same dependency source and Renovate updates
 the full tag. See [Runtime image input conventions](runtime-images.md).
 
+## buildpacks
+
+Uses Cloud Native Buildpacks to detect a compatible buildpack group and build a
+runnable OCI image from an application source directory. `detect` returns the
+detector log. `build` returns a `dagger.Container` that the caller can run or
+publish to a destination registry. Use `--buildpacks-config` to pass an optional
+directory of build-time environment files, one file per variable.
+
+- Path: `modules/buildpacks`
+- Typical command: `dagger -m ./modules/buildpacks call --source=../my-app build entrypoint`
+- See the [Buildpacks module README](../../modules/buildpacks/README.md) for builder overrides and authenticated publication.
+
 ## git
 
 Provides provider-neutral Git primitives for CI workflows, including refs, diffs, tags, components, repository metadata, authentication, and files-at-ref helpers.
@@ -135,16 +147,20 @@ Ready-to-run CI jobs are scenarios, not reusable modules.
 
 ## go-ci scenario
 
-Uses the [Go module](#go) to check formatting, run the root Go module's tests, and compile one selected
-application. Pass the Go module directory before `verify-app` and the package
-directory relative to that module after it. The call returns a text summary.
+Composes [Go](#go), [Buildpacks](#buildpacks), and [Git](#git) for applications in
+a root Go module. Pass the module directory as `--source` and the executable
+package path relative to that directory as `--package`.
+
+- `verify-app` checks formatting, runs the root module's tests, and checks that the selected application compiles.
+- `build-image` returns a runnable container for the selected executable. Callers can publish it explicitly using Dagger's container API.
+- `publish-image` reads `Current` from the specified Go version file, publishes the versioned image, and then pushes the Git release tag. An existing remote tag skips publication. A successful push reports the image digest and release tag.
 
 ```bash
 dagger -m ./scenarios/go-ci call --source=../my-app verify-app --package=./cmd/my-app
 ```
 
 See the [Go CI scenario README](../../scenarios/go-ci/README.md) for runtime
-overrides, including `--go-container-user-id`, and the scenario test command.
+overrides, publication credentials, retry behavior, and CLI examples.
 
 ## helm-ci scenario
 
