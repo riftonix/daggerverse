@@ -151,12 +151,11 @@ class TagTests(SyntheticGitRepos):
             .with_exec(["git", "ls-remote", "--tags", "origin", "refs/tags/v1.1.0"])
             .stdout()
         )
-        local_sha = await pushed_git.container().with_exec(["git", "rev-parse", "v1.1.0"]).stdout()
+        head_sha = (await git.get_head_sha()).strip()
 
         test_case = TestCase()
         test_case.assertEqual("", before_push.strip())
-        test_case.assertIn(local_sha.strip(), after_push)
-        test_case.assertIn("refs/tags/v1.1.0", after_push)
+        test_case.assertEqual(f"{head_sha}\trefs/tags/v1.1.0", after_push.strip())
 
     async def ensure_pushed_tag_creates_missing_remote_tag(self) -> None:
         """Create and push a missing remote tag."""
