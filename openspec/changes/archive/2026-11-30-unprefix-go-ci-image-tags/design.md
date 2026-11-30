@@ -26,7 +26,7 @@ Keep the current exact-reference lookup, image identity checks, and Git tag conf
 
 ## Risks / Trade-offs
 
-- The open [`publish-go-release-artifacts` delta](../publish-go-release-artifacts/specs/go-ci-scenario/spec.md) also replaces `Derive the release version from a Go file`. The current baseline still describes `publish-image`, while that delta covers the transition to `publish` and GitHub Release assets. Keep the transition in the release-artifacts change. Before applying both deltas to the baseline, reconcile the full requirement in whichever change is synced second so it preserves both the publication API and the unprefixed OCI tag format.
+- The `publish-go-release-artifacts` delta for `go-ci-scenario` also replaces `Derive the release version from a Go file`. The current baseline still describes `publish-image`, while that delta covers the transition to `publish` and GitHub Release assets. Keep the transition in the release-artifacts change. Before applying both deltas to the baseline, reconcile the full requirement in whichever change is synced second so it preserves both the publication API and the unprefixed OCI tag format.
 
 ## Migration Plan
 
