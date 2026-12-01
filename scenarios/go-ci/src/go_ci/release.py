@@ -54,16 +54,16 @@ class ImageDestination:
         return cls(ref=f"{repository}:{tag}", registry_host=host)
 
 
-def validate_github_repository(repository: str) -> None:
-    if not _GITHUB_REPOSITORY.fullmatch(repository) or repository.rsplit("/", 1)[1] in (".", ".."):
-        raise ValueError(f"invalid github_repository {repository!r}; expected owner/repo")
-
-
-def check_github_remote(repository: str, remote: str, url: str) -> None:
-    """Ensure the Git destination and GitHub release refer to the same repository."""
+def github_repository_from_remote(remote: str, url: str) -> str:
+    """Extract the owner and repository from a github.com remote URL."""
     match = _GITHUB_REMOTE.fullmatch(url.strip())
-    if match is None or match[1].lower() not in (repository.lower(), f"{repository.lower()}.git"):
-        raise ValueError(f"Git remote {remote!r} does not match github_repository {repository!r}")
+    if match is not None:
+        repository = match[1]
+        if repository.lower().endswith(".git"):
+            repository = repository[:-4]
+        if _GITHUB_REPOSITORY.fullmatch(repository) and repository.rsplit("/", 1)[1] not in (".", ".."):
+            return repository
+    raise ValueError(f"Git remote {remote!r} must point to a github.com repository (owner/repo)")
 
 
 def normalize_version_file(version_file: str) -> str:

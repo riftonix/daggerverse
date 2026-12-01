@@ -169,7 +169,7 @@ package path relative to that directory as `--package`.
 - `verify-app` checks formatting, runs the root module's tests, and checks that the selected application compiles.
 - `build-image` returns a runnable container for the selected executable. Callers can publish it explicitly using Dagger's container API.
 - `publish` reads `Current` from `--version-file` in a clean checkout. Select
-  `--image-repository`, `--github-repository`, or both. For version `0.2.0`,
+  `--image-repository`, `--git-system=github`, or both. For version `0.2.0`,
   the image tag is `0.2.0` and the Git release tag is `v0.2.0` (or `kelm/v0.2.0`
   with `--git-tag-prefix=kelm`). The result names the Git tag and includes the
   image digest or GitHub Release URL for each selected destination.
@@ -178,11 +178,12 @@ With `--make-latest`, a newly built image is pushed to its version tag first,
 then to `latest`. Reusing a matching image leaves `latest` untouched. An
 image-only call skips publication if both the image and the remote Git tag match.
 
-For GitHub Releases, the scenario builds Linux AMD64 and ARM64 executables
-without CGO. After verifying the remote Git tag, it publishes both binaries
-and a shared SHA-256 checksum file. Retrying for the same commit reuses a
-matching image and uploads the release assets again, replacing same-name files
-when repository policy permits.
+For GitHub Releases, the scenario gets the repository from `--git-remote`
+(`origin` by default) and uses `--git-token` for both Git and the GitHub API.
+It builds Linux AMD64 and ARM64 executables without CGO. After verifying the
+remote Git tag, it publishes both binaries and a shared SHA-256 checksum file.
+Retrying for the same commit reuses a matching image and uploads the release
+assets again, replacing same-name files when repository policy permits.
 
 ```bash
 dagger -m ./scenarios/go-ci call --source=../my-app verify-app --package=./cmd/my-app

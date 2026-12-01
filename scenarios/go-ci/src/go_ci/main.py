@@ -12,10 +12,9 @@ from go_ci.registry import PACKAGE_LABEL, REVISION_LABEL, find_release_image
 from go_ci.release import (
     ImageDestination,
     ReleaseVersion,
-    check_github_remote,
+    github_repository_from_remote,
     normalize_version_file,
     parse_release_version,
-    validate_github_repository,
 )
 
 DEFAULT_GO_IMAGE_REGISTRY = "docker.io"
@@ -163,28 +162,27 @@ class GoCi:
         registry_address: Annotated[
             str | None, Doc("Optional registry authentication address; defaults to the image registry host")
         ] = None,
-        git_token: Annotated[dagger.Secret | None, Doc("Optional Git HTTPS token")] = None,
+        git_token: Annotated[dagger.Secret | None, Doc("Git HTTPS token, also required for GitHub Releases")] = None,
         git_host: Annotated[str, Doc("Git HTTPS host used for authentication")] = "github.com",
         git_username: Annotated[str, Doc("Git HTTPS username used for authentication")] = "x-access-token",
         git_remote: Annotated[str, Doc("Git remote used for release tag lookup and publication")] = "origin",
         registry_service: Annotated[
             dagger.Service | None, Doc("Optional OCI registry service for local publication")
         ] = None,
-        github_repository: Annotated[str | None, Doc("GitHub release destination as owner/repo")] = None,
-        github_token: Annotated[dagger.Secret | None, Doc("GitHub Releases API token")] = None,
+        git_system: Annotated[
+            str | None, Doc("Set to github to publish binaries to the selected Git remote's repository")
+        ] = None,
         make_latest: Annotated[bool, Doc("Also publish a newly built image as latest")] = False,
     ) -> str:
         """Publish a versioned image, Linux binaries in GitHub Releases, or both."""
-        if github_repository is not None:
-            validate_github_repository(github_repository)
-            if github_token is None:
-                raise ValueError("github_token is required with github_repository")
-        elif github_token is not None:
-            raise ValueError("github_repository is required with github_token")
+        if git_system is not None and git_system != "github":
+            raise ValueError(f"unsupported git_system {git_system!r}; expected github")
+        if git_system == "github" and git_token is None:
+            raise ValueError("git_token is required with git_system=github")
         if make_latest and image_repository is None:
             raise ValueError("make_latest requires image_repository")
-        if image_repository is None and github_repository is None:
-            raise ValueError("at least one publication destination is required: image_repository or github_repository")
+        if image_repository is None and git_system is None:
+            raise ValueError("at least one publication destination is required: image_repository or git_system=github")
         if bool(registry_login) != bool(registry_password):
             raise ValueError("registry_login and registry_password must be supplied together")
         if not git_remote.strip() or git_remote.startswith("-"):
@@ -198,15 +196,20 @@ class GoCi:
         git = self._git(git_token, git_host, git_username)
         if not await git.has_clean_worktree():
             raise ValueError("publication requires a clean Git checkout")
-        if github_repository is not None:
-            check_github_remote(github_repository, git_remote, await git.get_remote_url(remote=git_remote))
+        github_repository = None
+        if git_system == "github":
+            github_repository = github_repository_from_remote(git_remote, await git.get_remote_url(remote=git_remote))
             push_urls = (
                 await git.container()
                 .with_exec(["git", "remote", "get-url", "--push", "--all", "--", git_remote])
                 .stdout()
             )
             for url in push_urls.splitlines():
-                check_github_remote(github_repository, git_remote, url)
+                push_repository = github_repository_from_remote(git_remote, url)
+                if push_repository.lower() != github_repository.lower():
+                    raise ValueError(
+                        f"Git remote {git_remote!r} fetch and push URLs must point to the same GitHub repository"
+                    )
         git = git.with_fetched_refs(remote=git_remote, refspecs=[TAG_REFSPEC], prune=True)
         commit = (await git.get_head_sha()).strip()
         tag_ref = f"refs/tags/{version.git_tag}"
@@ -261,7 +264,7 @@ class GoCi:
 
         summary = [f"published: {published}"] if published is not None else []
         summary.append(f"release tag: {version.git_tag}")
-        if github_repository is not None and github_token is not None and config is not None:
+        if github_repository is not None and git_token is not None and config is not None:
             url = f"https://github.com/{github_repository}/releases/tag/{quote(version.git_tag, safe='/')}"
             try:
                 await dag.jreleaser(
@@ -272,7 +275,7 @@ class GoCi:
                 ).make_release(
                     config=config,
                     files=list(files.values()),
-                    git_token=github_token,
+                    git_token=git_token,
                     git_remote=git_remote,
                 )
             except dagger.QueryError as error:
