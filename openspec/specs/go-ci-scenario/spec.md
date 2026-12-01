@@ -223,7 +223,7 @@ The system SHALL push a new Git release tag at the built checkout's `HEAD` after
 
 ### Requirement: Select Go release destinations explicitly
 
-The system SHALL use `image_repository` and `github_repository` to select the destinations for `publish`. At least one destination SHALL be supplied. An OCI destination SHALL be a fully qualified repository without a URL scheme, tag, or digest. A GitHub destination SHALL identify the selected Git remote's repository as `owner/repo`.
+The system SHALL use `image_repository` for OCI publication and `git_system=github` for GitHub Releases. At least one destination SHALL be supplied. An OCI destination SHALL be a fully qualified repository without a URL scheme, tag, or digest. For GitHub Releases, the system SHALL use the fetch URL of `git_remote` (`origin` by default) and require all push URLs to point to the same `github.com` repository. The system SHALL reject other `git_system` values.
 
 #### Scenario: Publish only an OCI image
 
@@ -232,7 +232,7 @@ The system SHALL use `image_repository` and `github_repository` to select the de
 
 #### Scenario: Publish only a binary
 
-- **WHEN** the caller supplies only `github_repository` as a destination
+- **WHEN** the caller supplies `git_system=github` without `image_repository`
 - **THEN** the scenario publishes the executables and checksum as GitHub Release assets and ensures the release tag without building or publishing an application image.
 
 #### Scenario: Publish both artifacts
@@ -242,7 +242,7 @@ The system SHALL use `image_repository` and `github_repository` to select the de
 
 #### Scenario: Reject missing or inconsistent destinations
 
-- **WHEN** the caller supplies no destination, supplies an invalid destination, or names a GitHub repository that does not match the selected Git remote
+- **WHEN** the caller supplies no destination, supplies an invalid destination, or selects GitHub Releases with a remote whose fetch and push URLs do not all point to the same `github.com` repository
 - **THEN** publication fails with a destination diagnostic before building artifacts or making remote changes.
 
 ### Requirement: Optionally publish a new release image as latest
@@ -287,7 +287,7 @@ The system SHALL leave the OCI `latest` tag unchanged by default. When `make_lat
 
 ### Requirement: Publish Linux executables and checksums in GitHub Releases
 
-For a GitHub destination, the system SHALL build the selected executable for `linux/amd64` and `linux/arm64` without CGO. It SHALL publish the two binaries and a shared SHA-256 checksum file in one GitHub Release for the derived Git tag. It SHALL require a GitHub token secret and keep publication credentials out of the builds.
+For a GitHub destination, the system SHALL build the selected executable for `linux/amd64` and `linux/arm64` without CGO. It SHALL publish the two binaries and a shared SHA-256 checksum file in one GitHub Release for the derived Git tag. It SHALL require `git_token` for both Git operations and the GitHub Releases API and keep publication credentials out of the builds.
 
 #### Scenario: Download binaries for both architectures
 
@@ -301,7 +301,7 @@ For a GitHub destination, the system SHALL build the selected executable for `li
 
 #### Scenario: Reject missing GitHub credentials
 
-- **WHEN** `github_repository` is supplied without `github_token`
+- **WHEN** `git_system=github` is supplied without `git_token`
 - **THEN** the call fails with a credentials diagnostic before building or publishing artifacts.
 
 ### Requirement: Resume a release for the same commit

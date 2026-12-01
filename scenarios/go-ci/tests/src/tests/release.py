@@ -26,7 +26,8 @@ PROXY_IMAGE_REPOSITORY = "library/nginx"
 # renovate: datasource=docker depName=library/nginx
 PROXY_IMAGE_TAG = "1.31.10-alpine"
 GIT_REMOTE = ".git/fixture-origin.git"
-GITHUB_REPOSITORY = "fixture/app"
+GITHUB_REMOTE = "release"
+GITHUB_URL = "ssh://git@github.com:22/fixture/app.git"
 
 
 async def reject_invalid_release_inputs() -> None:
@@ -37,16 +38,22 @@ async def reject_invalid_release_inputs() -> None:
     await _assert_failure(
         _plain_publish(source, image_repository=None, make_latest=True), "make_latest requires image_repository"
     )
-    await _assert_failure(_plain_publish(source, github_repository="kelm"), "invalid github_repository")
-    await _assert_failure(_plain_publish(source, github_repository="riftonix/kelm"), "github_token is required")
-    await _assert_failure(_plain_publish(source, github_token=token), "github_repository is required")
+    await _assert_failure(_plain_publish(source, git_system="gitlab"), "unsupported git_system")
+    await _assert_failure(_plain_publish(source, git_system="github"), "git_token is required with git_system=github")
     for image_repository in (None, "registry.invalid/test/app"):
         await _assert_failure(
-            _plain_publish(
-                _git_fixture(), image_repository=image_repository, github_repository="riftonix/kelm", github_token=token
-            ),
-            "does not match github_repository",
+            _plain_publish(_git_fixture(), image_repository=image_repository, git_system="github", git_token=token),
+            "must point to a github.com repository",
         )
+    await _assert_failure(
+        _plain_publish(
+            _git_fixture(github_remote=True, github_push_url="https://github.com/fixture/another-app.git"),
+            git_system="github",
+            git_token=token,
+            git_remote=GITHUB_REMOTE,
+        ),
+        "fetch and push URLs must point to the same GitHub repository",
+    )
     dirty = _git_fixture().with_new_file("cmd/app/message.txt", "Uncommitted changes\n")
     await _assert_failure(_plain_publish(dirty), "requires a clean Git checkout")
     await _assert_failure(
@@ -277,8 +284,9 @@ async def reject_failed_binary_build() -> None:
         _plain_publish(
             source,
             image_repository=None,
-            github_repository=GITHUB_REPOSITORY,
-            github_token=dag.set_secret("go-ci-github-release-token", "fixture-github-token"),
+            git_system="github",
+            git_token=dag.set_secret("go-ci-github-release-token", "fixture-github-token"),
+            git_remote=GITHUB_REMOTE,
         )
     )
     test = TestCase()
@@ -367,6 +375,7 @@ def _git_fixture(
     broken_remote: bool = False,
     reject_push: bool = False,
     github_remote: bool = False,
+    github_push_url: str | None = None,
 ) -> Directory:
     commands = [
         "git init --initial-branch=master .",
@@ -378,18 +387,20 @@ def _git_fixture(
     if remote_tag is not None:
         commands.append(f"git tag -am release {shlex.quote(remote_tag)}")
     commands.append(f"git clone --bare --no-hardlinks . {GIT_REMOTE}")
+    origin_url = ".git/missing.git" if broken_remote else GIT_REMOTE
+    commands.append(f"git remote add origin {origin_url}")
     if github_remote:
         commands.extend(
             [
-                f"git remote add origin git@github.com:{GITHUB_REPOSITORY}.git",
+                f"git remote add {GITHUB_REMOTE} {GITHUB_URL}",
+                # The explicit SSH port keeps the fixture URL out of the token auth helper's HTTPS rewrites.
                 "git config core.sshCommand 'sh .git/fixture-ssh'",
-                "git config ssh.variant simple",
+                "git config ssh.variant ssh",
             ]
         )
-    elif broken_remote:
-        commands.append("git remote add origin .git/missing.git")
-    else:
-        commands.append(f"git remote add origin {GIT_REMOTE}")
+        if github_push_url is not None:
+            commands.append(f"git remote set-url --add --push {GITHUB_REMOTE} {GITHUB_URL}")
+            commands.append(f"git remote set-url --add --push {GITHUB_REMOTE} {shlex.quote(github_push_url)}")
     if remote_tag is not None:
         commands.append(f"git tag -d {shlex.quote(remote_tag)}")
     if local_tag is not None:
@@ -406,10 +417,12 @@ def _git_fixture(
         fixture = fixture.with_new_file(
             "/src/.git/fixture-ssh",
             f"""#!/bin/sh
-case "$2" in
-    'git-upload-pack '*) exec git upload-pack {GIT_REMOTE} ;;
-    'git-receive-pack '*) exec git receive-pack {GIT_REMOTE} ;;
-esac
+for argument do
+    case "$argument" in
+        'git-upload-pack '*) exec git upload-pack {GIT_REMOTE} ;;
+        'git-receive-pack '*) exec git receive-pack {GIT_REMOTE} ;;
+    esac
+done
 exit 1
 """,
         )

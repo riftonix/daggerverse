@@ -67,7 +67,7 @@ CNB Platform API `0.13` and honor `BP_GO_TARGETS`.
 
 Use `publish` in place of the previous `publish-image` command. The image-only
 call keeps the same arguments. Select `--image-repository` for an OCI image,
-`--github-repository` for downloadable binaries, or both for a combined release.
+`--git-system=github` for downloadable binaries, or both for a combined release.
 
 `publish` reads one standalone top-level declaration such as
 `const Current = "0.1.4"` from `--version-file`. The value must be unprefixed
@@ -135,10 +135,19 @@ numeric UID. These Git settings are only needed by `publish`, not by
 
 ### Publish Linux binaries to GitHub Releases
 
-`--github-repository` must match the selected Git remote and requires
-`--github-token` with repository `contents: write` permission. The scenario
-cross-compiles the selected Go package for `linux/amd64` and `linux/arm64` with
-CGO disabled, then pushes a missing Git tag and verifies its remote commit.
+`--git-system=github` uses the repository from the selected Git remote in
+`--source` (`origin` by default, configurable with `--git-remote`). The fetch
+URL and all push URLs must point to the same `github.com` repository. Supply
+one `--git-token` with repository `contents: write` permission for both Git tag
+operations and the GitHub Releases API.
+
+When upgrading an existing call, replace `--github-repository` with
+`--git-system=github` and pass the token through `--git-token`.
+`--github-repository` and `--github-token` are no longer accepted.
+
+The scenario cross-compiles the selected Go package for `linux/amd64` and
+`linux/arm64` with CGO disabled, then pushes a missing Git tag and verifies its
+remote commit.
 [JReleaser](../../modules/jreleaser/README.md) publishes both executables and a
 shared SHA-256 checksum file under that tag.
 
@@ -151,13 +160,12 @@ dagger -m ./scenarios/go-ci call \
   publish \
     --package=./cmd/kelm \
     --version-file=internal/version/version.go \
-    --github-repository=riftonix/kelm \
-    --github-token=env://GITHUB_TOKEN \
+    --git-system=github \
     --git-token=env://GITHUB_TOKEN
 ```
 
-Git and GitHub authentication are separate. If artifact upload fails, the Git
-tag and any versioned image remain; a public release may be missing files.
+If artifact upload fails, the Git tag and any versioned image remain; a public
+release may be missing files.
 Retry from the same checkout to upload the binaries and checksum again.
 JReleaser replaces files with the same name when repository policy allows it.
 
@@ -218,8 +226,7 @@ jobs:
             --version-file=internal/version/version.go \
             --image-repository=ghcr.io/riftonix/kelm \
             --make-latest \
-            --github-repository=riftonix/kelm \
-            --github-token=env://GITHUB_TOKEN \
+            --git-system=github \
             --registry-login='${{ github.actor }}' \
             --registry-password=env://GITHUB_TOKEN \
             --git-token=env://GITHUB_TOKEN
