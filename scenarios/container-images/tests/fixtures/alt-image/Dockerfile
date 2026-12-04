@@ -1,3 +1,3 @@
-FROM alpine:3.24
+FROM alpine:3.25
 RUN printf 'alt\n' > /message.txt
 CMD ["cat", "/message.txt"]
