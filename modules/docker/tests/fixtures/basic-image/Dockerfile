@@ -1,4 +1,4 @@
-FROM docker.io/alpine:3.24 AS runtime
+FROM docker.io/alpine:3.25 AS runtime
 
 ARG MESSAGE=hello
 
