@@ -9,7 +9,7 @@ from dagger import Doc, dag, function, object_type
 DEFAULT_IMAGE_REGISTRY = "docker.io"
 DEFAULT_IMAGE_REPOSITORY = "paketobuildpacks/builder-jammy-base"
 # renovate: datasource=docker depName=paketobuildpacks/builder-jammy-base
-DEFAULT_IMAGE_TAG = "0.4.701"
+DEFAULT_IMAGE_TAG = "0.4.702"
 # renovate: datasource=docker depName=library/registry versioning=regex:^(?<compatibility>2)\.(?<minor>\d+)\.(?<patch>\d+)$
 REGISTRY_IMAGE_TAG = "2.8.3"
 

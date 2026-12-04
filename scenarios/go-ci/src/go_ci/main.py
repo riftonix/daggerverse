@@ -26,7 +26,7 @@ DEFAULT_GO_CONTAINER_USER_ID = "65532"
 DEFAULT_BUILDPACKS_IMAGE_REGISTRY = "docker.io"
 DEFAULT_BUILDPACKS_IMAGE_REPOSITORY = "paketobuildpacks/builder-jammy-base"
 # renovate: datasource=docker depName=paketobuildpacks/builder-jammy-base
-DEFAULT_BUILDPACKS_IMAGE_TAG = "0.4.701"
+DEFAULT_BUILDPACKS_IMAGE_TAG = "0.4.702"
 
 DEFAULT_GIT_IMAGE_REGISTRY = "docker.io"
 DEFAULT_GIT_IMAGE_REPOSITORY = "alpine/git"
