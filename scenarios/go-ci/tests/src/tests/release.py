@@ -20,7 +20,7 @@ REGISTRY_IMAGE_TAG = "2.8.3"
 REGISTRY_DEFAULT_PORT = 5000
 PROXY_PORT = 5080
 # renovate: datasource=docker depName=alpine/git
-GIT_IMAGE_TAG = "v2.54.1"
+GIT_IMAGE_TAG = "v2.56.1"
 PROXY_IMAGE_REGISTRY = "docker.io"
 PROXY_IMAGE_REPOSITORY = "library/nginx"
 # renovate: datasource=docker depName=library/nginx

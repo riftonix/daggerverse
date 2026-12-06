@@ -4,7 +4,7 @@ import dagger
 from dagger import dag
 
 # renovate: datasource=docker depName=alpine/git
-DEFAULT_FIXTURE_IMAGE_TAG = "v2.54.1"
+DEFAULT_FIXTURE_IMAGE_TAG = "v2.56.1"
 
 
 class SyntheticGitRepos:
