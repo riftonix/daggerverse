@@ -8,7 +8,7 @@ from dagger import Container, Directory, ExecError, QueryError, dag, function, o
 GIT_IMAGE_REGISTRY = "docker.io"
 GIT_IMAGE_REPOSITORY = "alpine/git"
 # renovate: datasource=docker depName=alpine/git
-GIT_IMAGE_TAG = "v2.54.1"
+GIT_IMAGE_TAG = "v2.56.1"
 HTTP_IMAGE_REGISTRY = "docker.io"
 HTTP_IMAGE_REPOSITORY = "library/nginx"
 # renovate: datasource=docker depName=library/nginx
