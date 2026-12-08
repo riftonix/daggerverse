@@ -10,7 +10,7 @@ from .chart_sync_manifest import HELPER_DIRECTORY, HELPER_PATH, render_manifest
 DEFAULT_HELM_IMAGE_REGISTRY = "docker.io"
 DEFAULT_HELM_IMAGE_REPOSITORY = "alpine/helm"
 # renovate: datasource=docker depName=alpine/helm
-DEFAULT_HELM_IMAGE_TAG = "4.3.2"
+DEFAULT_HELM_IMAGE_TAG = "4.3.3"
 DEFAULT_HELM_CONTAINER_USER_ID = "65532"
 
 DEFAULT_GIT_IMAGE_REGISTRY = "docker.io"
