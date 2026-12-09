@@ -9,7 +9,7 @@ from . import release
 
 APP_PACKAGE = "./cmd/app"
 # renovate: datasource=docker depName=library/golang versioning=regex:^(?<compatibility>1\.26)\.(?<patch>\d+)$
-COMPATIBLE_GO_IMAGE_TAG = "1.26.11"
+COMPATIBLE_GO_IMAGE_TAG = "1.26.12"
 
 
 @object_type
