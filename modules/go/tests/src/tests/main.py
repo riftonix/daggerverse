@@ -6,7 +6,7 @@ from unittest import TestCase
 from dagger import Directory, ExecError, QueryError, dag, function, object_type
 
 # renovate: datasource=docker depName=library/golang versioning=regex:^(?<compatibility>1\.26)\.(?<patch>\d+)$
-COMPATIBLE_GO_IMAGE_TAG = "1.26.11"
+COMPATIBLE_GO_IMAGE_TAG = "1.26.12"
 # renovate: datasource=docker depName=library/golang versioning=regex:^(?<compatibility>1\.25)\.(?<patch>\d+)$
 OLDER_GO_IMAGE_TAG = "1.25.14"
 
