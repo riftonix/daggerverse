@@ -10,7 +10,7 @@ from dagger import Doc, dag, function, object_type
 DEFAULT_IMAGE_REGISTRY = "docker.io"
 DEFAULT_IMAGE_REPOSITORY = "library/golang"
 # renovate: datasource=docker depName=library/golang
-DEFAULT_IMAGE_TAG = "1.27.4"
+DEFAULT_IMAGE_TAG = "1.27.5"
 DEFAULT_CONTAINER_USER_ID = "65532"
 
 WORKDIR = "/workspace"

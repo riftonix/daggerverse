@@ -20,7 +20,7 @@ from go_ci.release import (
 DEFAULT_GO_IMAGE_REGISTRY = "docker.io"
 DEFAULT_GO_IMAGE_REPOSITORY = "library/golang"
 # renovate: datasource=docker depName=library/golang
-DEFAULT_GO_IMAGE_TAG = "1.27.4"
+DEFAULT_GO_IMAGE_TAG = "1.27.5"
 DEFAULT_GO_CONTAINER_USER_ID = "65532"
 
 DEFAULT_BUILDPACKS_IMAGE_REGISTRY = "docker.io"
