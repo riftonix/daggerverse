@@ -24,7 +24,7 @@ GIT_IMAGE_TAG = "v2.56.1"
 PROXY_IMAGE_REGISTRY = "docker.io"
 PROXY_IMAGE_REPOSITORY = "library/nginx"
 # renovate: datasource=docker depName=library/nginx
-PROXY_IMAGE_TAG = "1.31.10-alpine"
+PROXY_IMAGE_TAG = "1.31.11-alpine"
 GIT_REMOTE = ".git/fixture-origin.git"
 GITHUB_REMOTE = "release"
 GITHUB_URL = "ssh://git@github.com:22/fixture/app.git"

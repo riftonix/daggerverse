@@ -12,7 +12,7 @@ GIT_IMAGE_TAG = "v2.56.1"
 HTTP_IMAGE_REGISTRY = "docker.io"
 HTTP_IMAGE_REPOSITORY = "library/nginx"
 # renovate: datasource=docker depName=library/nginx
-HTTP_IMAGE_TAG = "1.31.10-alpine"
+HTTP_IMAGE_TAG = "1.31.11-alpine"
 
 
 @object_type
