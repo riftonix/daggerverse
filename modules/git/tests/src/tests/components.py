@@ -1,5 +1,7 @@
 from unittest import TestCase
 
+import dagger
+
 from .fixtures import SyntheticGitRepos
 
 
@@ -13,6 +15,12 @@ class ComponentTests(SyntheticGitRepos):
         await self.changed_components_from_deletions_and_moves()
         await self.shared_path_change_returns_all_components()
         await self.single_component_change_returns_repository_root()
+        await self.changed_components_filtered_by_component_files()
+        await self.changed_components_filtered_by_component_file_globs()
+        await self.component_files_preserves_shared_paths_override()
+        await self.component_files_in_single_component_mode()
+        await self.component_files_ignores_changed_file_equal_to_component()
+        await self.invalid_component_files_patterns_fail()
 
     async def components_from_explicit_roots(self) -> None:
         """Return existing explicit component roots in stable sorted order."""
@@ -138,3 +146,193 @@ class ComponentTests(SyntheticGitRepos):
         test_case.assertEqual(["."], root_components)
         test_case.assertEqual([], unchanged_components)
         test_case.assertEqual(["."], shared_components)
+
+    async def changed_components_filtered_by_component_files(self) -> None:
+        """Select only components with changes matching component-relative exact file paths."""
+        git = self.git(self.repo_with_component_file_changes().directory("/work/repo"))
+
+        exact_match = await git.get_changed_components(
+            base_ref="main",
+            head_ref="mixed",
+            component_roots=["charts/*", "libs/*"],
+            component_files=["Chart.yaml"],
+        )
+        normalized_prefix = await git.get_changed_components(
+            base_ref="main",
+            head_ref="mixed",
+            component_roots=["charts/*", "libs/*"],
+            component_files=["././Chart.yaml"],
+        )
+        recursive_match = await git.get_changed_components(
+            base_ref="main",
+            head_ref="mixed",
+            component_roots=["charts/*", "libs/*"],
+            component_files=["**/Chart.yaml"],
+        )
+        empty_filter = await git.get_changed_components(
+            base_ref="main",
+            head_ref="mixed",
+            component_roots=["charts/*", "libs/*"],
+            component_files=[],
+        )
+
+        test_case = TestCase()
+        test_case.assertEqual(["charts/appchart"], exact_match)
+        test_case.assertEqual(["charts/appchart"], normalized_prefix)
+        test_case.assertEqual(["charts/appchart", "charts/nested"], recursive_match)
+        test_case.assertEqual(["charts/appchart", "charts/nested", "libs/common"], empty_filter)
+
+    async def changed_components_filtered_by_component_file_globs(self) -> None:
+        """Apply single-segment '*' and recursive '**' POSIX glob matching relative to components."""
+        git = self.git(self.repo_with_component_file_changes().directory("/work/repo"))
+
+        single_segment = await git.get_changed_components(
+            base_ref="main",
+            head_ref="globs",
+            component_roots=["charts/*", "libs/*"],
+            component_files=["templates/*.yaml"],
+        )
+        recursive = await git.get_changed_components(
+            base_ref="main",
+            head_ref="globs",
+            component_roots=["charts/*", "libs/*"],
+            component_files=["templates/**/*.yaml"],
+        )
+        multiple_patterns = await git.get_changed_components(
+            base_ref="main",
+            head_ref="globs",
+            component_roots=["charts/*", "libs/*"],
+            component_files=["templates/*.yaml", "README.md"],
+        )
+
+        test_case = TestCase()
+        test_case.assertEqual(["charts/appchart"], single_segment)
+        test_case.assertEqual(["charts/appchart", "charts/nested"], recursive)
+        test_case.assertEqual(["charts/appchart", "libs/common"], multiple_patterns)
+
+    async def component_files_preserves_shared_paths_override(self) -> None:
+        """Return all discovered components when a shared path changes even with component_files set."""
+        git = self.git(self.repo_with_component_file_changes().directory("/work/repo"))
+
+        components = await git.get_changed_components(
+            base_ref="main",
+            head_ref="shared-only",
+            component_roots=["charts/*", "libs/*"],
+            shared_paths=["shared"],
+            component_files=["Chart.yaml"],
+        )
+
+        TestCase().assertEqual(["charts/appchart", "charts/nested", "libs/common"], components)
+
+    async def component_files_in_single_component_mode(self) -> None:
+        """Evaluate component_files relative to repository root '.' when single_component=true."""
+        git = self.git(self.repo_with_single_component_file_changes().directory("/work/repo"))
+
+        root_match = await git.get_changed_components(
+            base_ref="main",
+            head_ref="root-chart",
+            component_roots=["."],
+            single_component=True,
+            component_files=["Chart.yaml"],
+        )
+        root_non_match = await git.get_changed_components(
+            base_ref="main",
+            head_ref="root-readme",
+            component_roots=["."],
+            single_component=True,
+            component_files=["Chart.yaml"],
+        )
+        nested_component_relative_does_not_match = await git.get_changed_components(
+            base_ref="main",
+            head_ref="nested-chart",
+            component_roots=["charts/kelm"],
+            single_component=True,
+            component_files=["Chart.yaml"],
+        )
+        nested_root_relative_exact = await git.get_changed_components(
+            base_ref="main",
+            head_ref="nested-chart",
+            component_roots=["charts/kelm"],
+            single_component=True,
+            component_files=["charts/kelm/Chart.yaml"],
+        )
+        nested_root_relative_glob = await git.get_changed_components(
+            base_ref="main",
+            head_ref="nested-chart",
+            component_roots=["charts/kelm"],
+            single_component=True,
+            component_files=["**/Chart.yaml"],
+        )
+        nested_root_relative_non_match = await git.get_changed_components(
+            base_ref="main",
+            head_ref="nested-readme",
+            component_roots=["charts/kelm"],
+            single_component=True,
+            component_files=["**/Chart.yaml"],
+        )
+        nested_multi_component_mode = await git.get_changed_components(
+            base_ref="main",
+            head_ref="nested-chart",
+            component_roots=["charts/kelm"],
+            single_component=False,
+            component_files=["Chart.yaml"],
+        )
+        shared_override = await git.get_changed_components(
+            base_ref="main",
+            head_ref="shared-change",
+            component_roots=["charts/kelm"],
+            shared_paths=["shared"],
+            single_component=True,
+            component_files=["charts/kelm/Chart.yaml"],
+        )
+
+        test_case = TestCase()
+        test_case.assertEqual(["."], root_match)
+        test_case.assertEqual([], root_non_match)
+        test_case.assertEqual([], nested_component_relative_does_not_match)
+        test_case.assertEqual(["."], nested_root_relative_exact)
+        test_case.assertEqual(["."], nested_root_relative_glob)
+        test_case.assertEqual([], nested_root_relative_non_match)
+        test_case.assertEqual(["charts/kelm"], nested_multi_component_mode)
+        test_case.assertEqual(["."], shared_override)
+
+    async def component_files_ignores_changed_file_equal_to_component(self) -> None:
+        """Never treat a changed file whose path equals the component root as a file inside it."""
+        git = self.git(self.repo_with_file_replaced_by_component_dir().directory("/work/repo"))
+
+        components = await git.get_changed_components(
+            base_ref="main",
+            head_ref="feature",
+            component_roots=["charts/*"],
+            component_files=["charts/appchart", "Chart.yaml"],
+        )
+
+        TestCase().assertEqual([], components)
+
+    async def invalid_component_files_patterns_fail(self) -> None:
+        """Reject empty, whitespace, absolute, trailing-slash, dot, empty-segment, parent, and NUL patterns."""
+        git = self.git(self.repo_with_component_file_changes().directory("/work/repo"))
+        invalid_patterns = [
+            "",
+            "   ",
+            "/Chart.yaml",
+            "templates/",
+            ".",
+            "./.",
+            "./",
+            "templates//deployment.yaml",
+            "..",
+            "../Chart.yaml",
+            "templates/../Chart.yaml",
+            "Chart\0.yaml",
+        ]
+
+        test_case = TestCase()
+        for invalid_pattern in invalid_patterns:
+            with test_case.assertRaises(dagger.QueryError):
+                await git.get_changed_components(
+                    base_ref="main",
+                    head_ref="mixed",
+                    component_roots=["charts/*", "libs/*"],
+                    component_files=[invalid_pattern],
+                )

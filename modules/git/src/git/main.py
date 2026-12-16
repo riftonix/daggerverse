@@ -221,6 +221,10 @@ class Git:
         component_roots: Annotated[list[str], Doc("Component root directories or glob-like patterns")],
         shared_paths: Annotated[list[str] | None, Doc("Paths that affect all components")] = None,
         single_component: Annotated[bool | None, Doc("Treat repository as one component")] = False,
+        component_files: Annotated[
+            list[str] | None,
+            Doc("Optional component-relative file paths or POSIX glob patterns that qualify a component as changed"),
+        ] = None,
     ) -> list[str]:
         """Return discovered components whose files changed between two refs."""
         return await Components(self._git()).get_changed_components(
@@ -229,6 +233,7 @@ class Git:
             component_roots=component_roots,
             shared_paths=shared_paths,
             single_component=single_component,
+            component_files=component_files,
         )
 
     @function

@@ -1,10 +1,20 @@
 """Dagger-native tests for the Helm CI scenario."""
 
+import shlex
+from collections.abc import Awaitable
 from typing import Annotated, Self
 from unittest import TestCase
+from uuid import uuid4
 
-from dagger import Directory, Doc, QueryError, dag, function, object_type
+from dagger import Directory, Doc, ExecError, QueryError, Service, dag, function, object_type
 
+from .fixtures import (
+    REGISTRY_HOST,
+    REGISTRY_IMAGE_REGISTRY,
+    REGISTRY_IMAGE_REPOSITORY,
+    REGISTRY_IMAGE_TAG,
+    REGISTRY_PORT,
+)
 from .sync_charts import SyncChartsTests
 
 FIXTURE_GIT_IMAGE_REGISTRY = "docker.io"
@@ -78,13 +88,18 @@ class Tests:
         await self.custom_suite_patterns_replace_defaults()
         await self.empty_suite_patterns_skip_unittest()
         await self.selected_failing_suite_fails()
-        await self.publish_chart_requires_git_tag_prefix()
-        await self.publish_chart_uses_chart_source_override()
+        await self.gets_unprefixed_chart_release_tag()
         await self.gets_chart_release_tag()
         await self.gets_chart_release_tag_with_version_override()
         await self.normalizes_chart_release_tag_prefix()
+        await self.rejects_invalid_git_tag_prefix()
+        await self.publish_chart_uses_chart_source_override()
         await self.publish_chart_requires_registry_credentials_together()
-        await self.publish_chart_skips_existing_release_tag()
+        await self.publish_chart_with_skip_git_tag_publishes_and_skips()
+        await self.publish_chart_publishes_and_skips_when_tag_and_chart_exist()
+        await self.publish_chart_rejects_existing_tag_on_different_commit()
+        await self.publish_chart_recovers_partial_releases()
+        await self.publish_chart_reports_published_chart_when_tag_push_fails()
         await self.gets_oci_registry_host()
         await self.gets_oci_registry_host_with_port()
         await self.sync_charts().all()
@@ -180,28 +195,17 @@ class Tests:
             await self._helm_ci(chart).verify_chart(unittest_suite_files=["checks/*_test.yaml"])
 
     @function
-    async def publish_chart_requires_git_tag_prefix(self) -> None:
-        """Verify the unified release entrypoint validates its tag prefix before publishing."""
-        with TestCase().assertRaisesRegex(Exception, "git_tag_prefix: must not be empty"):
-            await self._helm_ci(self._fixture_chart()).publish_chart(
-                oci_url="registry.invalid/charts",
-                git_tag_prefix="/",
-                git_token=dag.set_secret("helm-ci-test-git-token", "unused"),
-            )
-
-    @function
-    async def publish_chart_uses_chart_source_override(self) -> None:
-        """Verify publish metadata is read from an explicit chart source override."""
+    async def gets_unprefixed_chart_release_tag(self) -> None:
+        """Verify release tag omits the prefix when git_tag_prefix is omitted or empty."""
         helm_ci = self._helm_ci(self._fixture_chart())
-        with TestCase().assertRaises(Exception) as raised:
-            await helm_ci.publish_chart(
-                oci_url="registry.invalid/charts",
-                git_tag_prefix="charts/missing",
-                git_token=dag.set_secret("helm-ci-test-override-git-token", "unused"),
-                chart_source=self._non_chart_directory(),
-            )
+        omitted = await helm_ci.get_chart_release_tag()
+        empty = await helm_ci.get_chart_release_tag(git_tag_prefix="")
+        overridden = await helm_ci.get_chart_release_tag(version="2.0.0")
 
-        TestCase().assertIn("chart_source: not a Helm chart (missing Chart.yaml)", str(raised.exception))
+        test_case = TestCase()
+        test_case.assertEqual("v1.0.0", omitted)
+        test_case.assertEqual("v1.0.0", empty)
+        test_case.assertEqual("v2.0.0", overridden)
 
     @function
     async def gets_chart_release_tag(self) -> None:
@@ -230,36 +234,295 @@ class Tests:
         TestCase().assertEqual("charts/ns-configurator/v1.0.0", tag)
 
     @function
+    async def rejects_invalid_git_tag_prefix(self) -> None:
+        """Verify non-empty prefixes that normalize to empty or invalid Git refs are rejected."""
+        helm_ci = self._helm_ci(self._fixture_chart())
+        test_case = TestCase()
+
+        for empty_prefix in ("/", "   ", " / "):
+            test_case.assertIn(
+                "git_tag_prefix: must not be empty",
+                await self._failure_output(helm_ci.get_chart_release_tag(git_tag_prefix=empty_prefix)),
+            )
+            test_case.assertIn(
+                "git_tag_prefix: must not be empty",
+                await self._failure_output(
+                    helm_ci.publish_chart(
+                        oci_url="registry.invalid/charts",
+                        git_tag_prefix=empty_prefix,
+                        git_token=dag.set_secret("helm-ci-test-git-token", "unused"),
+                    )
+                ),
+            )
+
+        for invalid_prefix in ("bad..prefix", "-bad", "charts/bad name", "charts/app.lock"):
+            test_case.assertIn(
+                "invalid Git release tag",
+                await self._failure_output(helm_ci.get_chart_release_tag(git_tag_prefix=invalid_prefix)),
+            )
+            test_case.assertIn(
+                "invalid Git release tag",
+                await self._failure_output(
+                    helm_ci.publish_chart(
+                        oci_url="registry.invalid/charts",
+                        git_tag_prefix=invalid_prefix,
+                    )
+                ),
+            )
+
+    @function
+    async def publish_chart_uses_chart_source_override(self) -> None:
+        """Verify publish metadata is read from an explicit chart source override."""
+        helm_ci = self._helm_ci(self._fixture_chart())
+        error = await self._failure_output(
+            helm_ci.publish_chart(
+                oci_url="registry.invalid/charts",
+                git_tag_prefix="charts/missing",
+                git_token=dag.set_secret("helm-ci-test-override-git-token", "unused"),
+                chart_source=self._non_chart_directory(),
+            )
+        )
+
+        TestCase().assertIn("chart_source: not a Helm chart (missing Chart.yaml)", error)
+
+    @function
     async def publish_chart_requires_registry_credentials_together(self) -> None:
         """Verify registry authentication inputs are supplied as a pair."""
         helm_ci = self._helm_ci(self._fixture_chart())
-        with TestCase().assertRaisesRegex(
-            Exception,
-            "registry_login and registry_password must be supplied together",
-        ):
-            await helm_ci.publish_chart(
+        error = await self._failure_output(
+            helm_ci.publish_chart(
                 oci_url="registry.invalid/charts",
                 git_tag_prefix="charts/ns-configurator",
                 git_token=dag.set_secret("helm-ci-paired-auth-git-token", "unused"),
                 registry_login="registry-user",
                 with_dependency_update=False,
             )
-
-    @function
-    async def publish_chart_skips_existing_release_tag(self) -> None:
-        """Use distinct Helm and Git UIDs while checking an existing local-remote release tag."""
-        repository = self._repository_with_release_tag()
-        helm_ci = self._helm_ci(repository, helm_container_user_id="12345", git_container_user_id="12346")
-        output = await helm_ci.publish_chart(
-            oci_url="registry.invalid/charts",
-            git_tag_prefix="charts/ns-configurator",
-            chart_source=self._fixture_chart(),
-            with_dependency_update=False,
         )
 
-        test_case = TestCase()
-        test_case.assertIn("skipped: release tag already exists", output)
-        test_case.assertIn("release tag: charts/ns-configurator/v1.0.0", output)
+        TestCase().assertIn("registry_login and registry_password must be supplied together", error)
+
+    @function
+    async def publish_chart_with_skip_git_tag_publishes_and_skips(self) -> None:
+        """Publish and idempotently skip via OCI when skip_git_tag is true without Git metadata."""
+        registry, oci_url = await self._oci_registry()
+        try:
+            helm_ci = self._helm_ci(self._fixture_chart(), helm_container_user_id="12345")
+            published = await helm_ci.publish_chart(
+                oci_url=oci_url,
+                git_tag_prefix="/",
+                skip_git_tag=True,
+                insecure=True,
+                registry_service=registry,
+                with_dependency_update=False,
+            )
+            skipped = await helm_ci.publish_chart(
+                oci_url=oci_url,
+                git_tag_prefix="bad..prefix",
+                chart_source=self._chart_with_unreachable_dependency(),
+                skip_git_tag=True,
+                insecure=True,
+                registry_service=registry,
+                with_dependency_update=True,
+            )
+
+            test_case = TestCase()
+            test_case.assertEqual("published: ns-configurator-1.0.0.tgz", published)
+            test_case.assertEqual(
+                f"skipped: chart already published\nchart: oci://{oci_url}/ns-configurator:1.0.0",
+                skipped,
+            )
+        finally:
+            await registry.stop()
+
+    @function
+    async def publish_chart_publishes_and_skips_when_tag_and_chart_exist(self) -> None:
+        """Publish unprefixed and prefixed releases and skip when both tag on HEAD and OCI chart exist."""
+        registry, oci_url = await self._oci_registry()
+        try:
+            unprefixed_repo = self._git_repository()
+            helm_ci = self._helm_ci(unprefixed_repo, helm_container_user_id="12345", git_container_user_id="12346")
+            published_unprefixed = await helm_ci.publish_chart(
+                oci_url=oci_url,
+                chart_source=self._fixture_chart(),
+                insecure=True,
+                registry_service=registry,
+                with_dependency_update=False,
+            )
+
+            tagged_unprefixed_repo = self._git_repository(remote_tag="v1.0.0")
+            skipped_unprefixed = await self._helm_ci(
+                tagged_unprefixed_repo, helm_container_user_id="12345", git_container_user_id="12346"
+            ).publish_chart(
+                oci_url=oci_url,
+                git_tag_prefix="",
+                chart_source=self._chart_with_unreachable_dependency(),
+                insecure=True,
+                registry_service=registry,
+                with_dependency_update=True,
+            )
+
+            prefixed_oci_url = f"{oci_url}-prefixed"
+            prefixed_repo = self._git_repository()
+            published_prefixed = await self._helm_ci(
+                prefixed_repo, helm_container_user_id="12345", git_container_user_id="12346"
+            ).publish_chart(
+                oci_url=prefixed_oci_url,
+                git_tag_prefix="charts/ns-configurator",
+                chart_source=self._fixture_chart(),
+                insecure=True,
+                registry_service=registry,
+                with_dependency_update=False,
+            )
+
+            tagged_prefixed_repo = self._git_repository(remote_tag="charts/ns-configurator/v1.0.0")
+            skipped_prefixed = await self._helm_ci(
+                tagged_prefixed_repo, helm_container_user_id="12345", git_container_user_id="12346"
+            ).publish_chart(
+                oci_url=prefixed_oci_url,
+                git_tag_prefix="charts/ns-configurator",
+                chart_source=self._chart_with_unreachable_dependency(),
+                insecure=True,
+                registry_service=registry,
+                with_dependency_update=True,
+            )
+
+            test_case = TestCase()
+            test_case.assertEqual("published: ns-configurator-1.0.0.tgz\nrelease tag: v1.0.0", published_unprefixed)
+            test_case.assertEqual(
+                (
+                    "skipped: chart and release tag already exist\n"
+                    f"chart: oci://{oci_url}/ns-configurator:1.0.0\n"
+                    "release tag: v1.0.0"
+                ),
+                skipped_unprefixed,
+            )
+            test_case.assertEqual(
+                "published: ns-configurator-1.0.0.tgz\nrelease tag: charts/ns-configurator/v1.0.0",
+                published_prefixed,
+            )
+            test_case.assertEqual(
+                (
+                    "skipped: chart and release tag already exist\n"
+                    f"chart: oci://{prefixed_oci_url}/ns-configurator:1.0.0\n"
+                    "release tag: charts/ns-configurator/v1.0.0"
+                ),
+                skipped_prefixed,
+            )
+        finally:
+            await registry.stop()
+
+    @function
+    async def publish_chart_rejects_existing_tag_on_different_commit(self) -> None:
+        """Fail before pushing to OCI when the release tag already points to an older commit."""
+        registry, oci_url = await self._oci_registry()
+        try:
+            repository = self._git_repository(remote_tag="charts/ns-configurator/v1.0.0", advance_head=True)
+            head_sha = await self._git_rev(repository, "HEAD")
+            tagged_sha = await self._git_rev(repository, "HEAD~1")
+
+            error = await self._failure_output(
+                self._helm_ci(repository).publish_chart(
+                    oci_url=oci_url,
+                    git_tag_prefix="charts/ns-configurator",
+                    chart_source=self._fixture_chart(),
+                    insecure=True,
+                    registry_service=registry,
+                    with_dependency_update=False,
+                )
+            )
+            # Confirm the conflicting call did not push the chart to OCI.
+            after = await self._helm_ci(self._fixture_chart()).publish_chart(
+                oci_url=oci_url,
+                skip_git_tag=True,
+                insecure=True,
+                registry_service=registry,
+                with_dependency_update=False,
+            )
+
+            test_case = TestCase()
+            test_case.assertIn(
+                (
+                    "release tag refs/tags/charts/ns-configurator/v1.0.0 "
+                    f"points to {tagged_sha}, expected commit {head_sha}"
+                ),
+                error,
+            )
+            test_case.assertEqual("published: ns-configurator-1.0.0.tgz", after)
+        finally:
+            await registry.stop()
+
+    @function
+    async def publish_chart_recovers_partial_releases(self) -> None:
+        """Recover both partial release states: tag on HEAD without OCI chart, and OCI chart without tag."""
+        registry, oci_url = await self._oci_registry()
+        try:
+            tagged_repo = self._git_repository(remote_tag="charts/ns-configurator/v1.0.0")
+            pushed_with_existing_tag = await self._helm_ci(tagged_repo).publish_chart(
+                oci_url=oci_url,
+                git_tag_prefix="charts/ns-configurator",
+                chart_source=self._fixture_chart(),
+                insecure=True,
+                registry_service=registry,
+                with_dependency_update=False,
+            )
+
+            untagged_repo = self._git_repository()
+            reused_existing_chart = await self._helm_ci(untagged_repo).publish_chart(
+                oci_url=oci_url,
+                chart_source=self._chart_with_unreachable_dependency(),
+                insecure=True,
+                registry_service=registry,
+                with_dependency_update=True,
+            )
+
+            test_case = TestCase()
+            test_case.assertEqual(
+                "published: ns-configurator-1.0.0.tgz\nrelease tag: charts/ns-configurator/v1.0.0",
+                pushed_with_existing_tag,
+            )
+            test_case.assertEqual(
+                f"reused: oci://{oci_url}/ns-configurator:1.0.0\nrelease tag: v1.0.0",
+                reused_existing_chart,
+            )
+        finally:
+            await registry.stop()
+
+    @function
+    async def publish_chart_reports_published_chart_when_tag_push_fails(self) -> None:
+        """Report both the published chart reference and Git failure when tag push is rejected."""
+        registry, oci_url = await self._oci_registry()
+        try:
+            repository = self._git_repository(reject_push=True)
+            error = await self._failure_output(
+                self._helm_ci(repository).publish_chart(
+                    oci_url=oci_url,
+                    git_tag_prefix="charts/ns-configurator",
+                    chart_source=self._fixture_chart(),
+                    insecure=True,
+                    registry_service=registry,
+                    with_dependency_update=False,
+                )
+            )
+            # Confirm the chart was already pushed to OCI before the tag failure.
+            skipped = await self._helm_ci(self._fixture_chart()).publish_chart(
+                oci_url=oci_url,
+                skip_git_tag=True,
+                insecure=True,
+                registry_service=registry,
+                with_dependency_update=False,
+            )
+
+            test_case = TestCase()
+            test_case.assertIn("chart published as ns-configurator-1.0.0.tgz", error)
+            test_case.assertIn(f"oci://{oci_url}/ns-configurator:1.0.0", error)
+            test_case.assertIn("release tag charts/ns-configurator/v1.0.0 failed", error)
+            test_case.assertIn("fixture rejected release tag push", error)
+            test_case.assertEqual(
+                f"skipped: chart already published\nchart: oci://{oci_url}/ns-configurator:1.0.0",
+                skipped,
+            )
+        finally:
+            await registry.stop()
 
     @function
     async def gets_oci_registry_host(self) -> None:
@@ -310,25 +573,104 @@ class Tests:
         """Return the fixture chart directory."""
         return dag.current_module().source().directory("charts/ns-configurator")
 
-    def _repository_with_release_tag(self) -> Directory:
-        """Return a Git repository whose bare origin contains the chart release tag."""
+    async def _oci_registry(self) -> tuple[Service, str]:
+        """Start an ephemeral plain-HTTP OCI registry service and return (service, oci_url)."""
+        fixture_id = uuid4().hex
+        service = await (
+            dag.container()
+            .from_(f"{REGISTRY_IMAGE_REGISTRY}/{REGISTRY_IMAGE_REPOSITORY}:{REGISTRY_IMAGE_TAG}")
+            .with_env_variable("DAGGER_HELM_CI_REGISTRY_FIXTURE", fixture_id)
+            .with_exposed_port(REGISTRY_PORT)
+            .as_service(use_entrypoint=True)
+            .start()
+        )
+        return service, f"{REGISTRY_HOST}:{REGISTRY_PORT}/helm-ci-{fixture_id}"
+
+    async def _failure_output(self, call: Awaitable[object]) -> str:
+        """Assert that a Dagger call raises QueryError and return its diagnostic text."""
+        with TestCase().assertRaises(QueryError) as failure:
+            await call
+        error = failure.exception
+        if isinstance(error, ExecError):
+            return f"{error}\n{error.stdout}\n{error.stderr}"
+        return str(error)
+
+    async def _git_rev(self, repository: Directory, ref: str) -> str:
+        """Resolve a Git ref inside a fixture repository."""
+        registry = self.git_image_registry or FIXTURE_GIT_IMAGE_REGISTRY
+        name = self.git_image_repository or FIXTURE_GIT_IMAGE_REPOSITORY
+        tag = self.git_image_tag or FIXTURE_GIT_IMAGE_TAG
+        output = await (
+            dag.container()
+            .from_(f"{registry}/{name}:{tag}")
+            .with_workdir("/work/repo")
+            .with_directory("/work/repo", repository)
+            .with_exec(["git", "rev-parse", ref])
+            .stdout()
+        )
+        return output.strip()
+
+    def _git_repository(
+        self,
+        *,
+        remote_tag: str | None = None,
+        advance_head: bool = False,
+        reject_push: bool = False,
+    ) -> Directory:
+        """Return a Git repository with a local bare origin remote."""
         registry = self.git_image_registry or FIXTURE_GIT_IMAGE_REGISTRY
         repository = self.git_image_repository or FIXTURE_GIT_IMAGE_REPOSITORY
         tag = self.git_image_tag or FIXTURE_GIT_IMAGE_TAG
-        return (
+        commands = [
+            "git init --initial-branch main .",
+            "git config user.name 'Dagger Test'",
+            "git config user.email dagger-test@example.local",
+            "printf 'release\\n' > README.md",
+            "git add README.md",
+            "git commit -m release",
+        ]
+        if remote_tag is not None:
+            commands.append(f"git tag -am release {shlex.quote(remote_tag)}")
+        commands.extend(
+            [
+                "mkdir -p .remote",
+                "git clone --bare --no-hardlinks . .remote/origin.git",
+                "git remote add origin .remote/origin.git",
+            ]
+        )
+        if remote_tag is not None:
+            commands.append(f"git tag -d {shlex.quote(remote_tag)}")
+        if advance_head:
+            commands.append("git commit --allow-empty -m next")
+
+        container = (
             dag.container()
             .from_(f"{registry}/{repository}:{tag}")
             .with_workdir("/work/repo")
-            .with_exec(["git", "init", "--initial-branch", "main", "."])
-            .with_exec(["git", "config", "user.name", "Dagger Test"])
-            .with_exec(["git", "config", "user.email", "dagger-test@example.local"])
-            .with_exec(["sh", "-c", "printf 'release\n' > README.md && git add README.md && git commit -m release"])
-            .with_exec(["git", "tag", "charts/ns-configurator/v1.0.0"])
-            .with_exec(["mkdir", "-p", ".remote"])
-            .with_exec(["git", "clone", "--bare", ".", ".remote/origin.git"])
-            .with_exec(["git", "tag", "-d", "charts/ns-configurator/v1.0.0"])
-            .with_exec(["git", "remote", "add", "origin", ".remote/origin.git"])
-            .directory("/work/repo")
+            .with_exec(["sh", "-ec", "\n".join(commands)])
+        )
+        if reject_push:
+            container = container.with_new_file(
+                "/work/repo/.remote/origin.git/hooks/pre-receive",
+                '#!/bin/sh\necho "fixture rejected release tag push" >&2\nexit 1\n',
+                permissions=0o755,
+            )
+        return container.directory("/work/repo")
+
+    def _chart_with_unreachable_dependency(self) -> Directory:
+        """Return a copy of the fixture chart whose dependency update would fail if executed."""
+        return self._fixture_chart().with_new_file(
+            "Chart.yaml",
+            (
+                "apiVersion: v2\n"
+                "name: ns-configurator\n"
+                "version: 1.0.0\n"
+                "type: application\n"
+                "dependencies:\n"
+                "  - name: missing-dep\n"
+                "    version: 1.0.0\n"
+                "    repository: https://registry.invalid\n"
+            ),
         )
 
     def _fixture_library_chart(self) -> Directory:

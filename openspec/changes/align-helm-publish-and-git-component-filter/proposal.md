@@ -34,21 +34,22 @@ Application repositories such as `riftonix/kelm` bundle a Helm chart alongside a
 ### Scope
 
 - **`scenarios/helm-ci` (`v1.5.0`):**
-  - Make `git_tag_prefix` optional (`str | None = None`) on `get_chart_release_tag` and `publish_chart`, producing `v<version>` when omitted and `<prefix>/v<version>` when set, with Git ref name validation matching `scenarios/go-ci`.
-  - Add `skip_git_tag: bool = False` on `publish_chart`. When `True`, skip all Git module invocations (`with_fetched_tags`, tag checks, tag creation/push) and rely on OCI registry lookup (`modules/helm.is_already_published`) for idempotency.
+  - Make `git_tag_prefix` optional (`str | None = None`) on `get_chart_release_tag` and `publish_chart`, producing `v<version>` when omitted or empty (`""`) and `<prefix>/v<version>` when set, rejecting non-empty prefixes that normalize to empty (such as `"/"` or whitespace) or produce invalid Git ref names (matching `scenarios/go-ci`).
+  - Add `skip_git_tag: bool = False` on `publish_chart`. When `True`, ignore `git_tag_prefix`, skip all Git module invocations (`with_fetched_refs`, tag checks, tag creation/push), and rely on OCI registry lookup (`modules/helm.is_already_published`) for idempotency.
+  - Add optional `registry_service: dagger.Service | None = None` on `publish_chart` (matching `scenarios/go-ci`) so local OCI registries can be bound for local publication and Dagger-native tests.
   - When `skip_git_tag` is `False`, align release-tag and OCI semantics with `scenarios/go-ci`:
-    - Fetch remote tags and resolve `HEAD` commit SHA.
+    - Fetch remote tags with a fresh attempt marker and resolve `HEAD` commit SHA.
     - If `release_tag` exists on a commit other than `HEAD`, fail with a diagnostic naming the tag, actual commit, and expected `HEAD`.
-    - Check OCI publication via `modules/helm.is_already_published` (with configured registry auth) before pushing:
+    - Authenticate via `with_registry_login` (when credentials are supplied) before checking OCI publication via `modules/helm.is_already_published` (with a per-attempt cache buster), and run `with_dependency_update` only when a push is actually required:
       - Chart already in OCI and tag already on `HEAD` → return `skipped`.
-      - Chart already in OCI and tag missing → skip `helm push` and push the missing tag (recovering partial release).
+      - Chart already in OCI and tag missing → skip `helm push`, create and push the missing tag, and verify the remote tag points to `HEAD` (recovering partial release).
       - Chart absent in OCI and tag already on `HEAD` → push the chart and reuse the existing tag (recovering partial release).
       - Both absent → push the chart, then create and push the tag, and verify the remote tag points to `HEAD`.
-  - Update `scenarios/helm-ci/tests` and `scenarios/helm-ci/README.md`.
+  - Update `scenarios/helm-ci/tests`, `scenarios/helm-ci/README.md`, and `docs/how-to/run-helm-checks-through-helm-ci.md`.
 - **`modules/git` (`v1.1.0`):**
-  - Add optional `component_files: list[str] | None = None` to `get_changed_components` to restrict component selection to components that have at least one changed file matching a component-relative path or glob pattern (for example, `Chart.yaml`).
+  - Add optional `component_files: list[str] | None = None` to `get_changed_components` to restrict component selection to components that have at least one changed file matching a component-relative POSIX path or glob pattern (`*` single-segment, `**` recursive, for example `Chart.yaml` or `templates/**/*.yaml`).
   - Preserve existing behavior when `component_files` is omitted or empty; keep `shared_paths` override semantics intact.
-  - Update `modules/git/tests` and `modules/git/README.md`.
+  - Update `modules/git/tests`, `modules/git/README.md`, and `docs/reference/git.md`.
 
 ### Non-Goals
 
@@ -78,8 +79,8 @@ None.
 
 ### Systems and Components
 
-- `scenarios/helm-ci/src/helm_ci/main.py`, `scenarios/helm-ci/tests/`, `scenarios/helm-ci/README.md`.
-- `modules/git/src/git/main.py`, `modules/git/src/git/components.py`, `modules/git/tests/`, `modules/git/README.md`.
+- `scenarios/helm-ci/src/helm_ci/main.py`, `scenarios/helm-ci/tests/`, `scenarios/helm-ci/README.md`, `docs/how-to/run-helm-checks-through-helm-ci.md`.
+- `modules/git/src/git/main.py`, `modules/git/src/git/components.py`, `modules/git/tests/`, `modules/git/README.md`, `docs/reference/git.md`.
 - Downstream rollout order:
   1. Narrow `riftonix/helm-shared` `.github/workflows/publish.yaml` to `Chart.yaml` (compatible with both `v1.4.0` and `v1.5.0`, preventing Renovate automerge on `1.x` from failing on non-release edits).
   2. Release `modules/git/v1.1.0` and `scenarios/helm-ci/v1.5.0` from `daggerverse`.

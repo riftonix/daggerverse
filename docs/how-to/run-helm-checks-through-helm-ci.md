@@ -64,13 +64,31 @@ dagger -m ./scenarios/helm-ci call \
   verify-chart
 ```
 
+For release discovery in a chart monorepo, pass `--component-files=Chart.yaml`
+so non-version edits (such as documentation or tests) do not trigger chart
+publication:
+
+```bash
+dagger -m ./modules/git call --silent --json \
+  --source=. \
+  get-changed-components \
+  --base-ref=origin/master \
+  --head-ref=HEAD \
+  --component-roots='charts/*' \
+  --component-roots='libs/*' \
+  --component-files='Chart.yaml'
+```
+
 The CI provider owns matrix fan-out, retries, and per-chart logs.
 
 `verify-chart` uses Helm and Helm unittest runtime image inputs. `publish-chart`
-also uses the Git runtime image inputs because it checks and pushes the release
-tag in the same call.
+also uses the Git runtime image inputs when `--skip-git-tag=false` because it
+verifies and pushes the release tag in the same call.
 
 ## Publish A Chart
+
+Publish a chart from a monorepo with a chart-scoped tag prefix
+(`<git-tag-prefix>/v<version>`):
 
 ```bash
 GITHUB_TOKEN="$(gh auth token)" \
@@ -88,17 +106,69 @@ dagger -m ./scenarios/helm-ci call \
   --git-token=env://GITHUB_TOKEN
 ```
 
-`registry-login` and `registry-password` are used only for OCI publication.
-`git-token` is used to fetch and push the chart-scoped release tag. Supply both
-registry fields together. The same GitHub token can be used for both secrets if
-it has package write and repository contents write permissions.
+`--git-tag-prefix` is optional. Omit it (or pass `--git-tag-prefix=""`) to
+publish a single-chart repository under an unprefixed `v<version>` tag:
+
+```bash
+GITHUB_TOKEN="$(gh auth token)" \
+dagger -m ./scenarios/helm-ci call \
+  --source=. \
+  publish-chart \
+  --chart-source=charts/app \
+  --oci-url=ghcr.io/riftonix/charts \
+  --registry-login=rift0nix \
+  --registry-password=env://GITHUB_TOKEN \
+  --git-token=env://GITHUB_TOKEN
+```
+
+### Composite Go + Helm Release (`--skip-git-tag`)
+
+When a repository releases a Go application and a bundled Helm chart under one
+shared `vX.Y.Z` tag, let `scenarios/go-ci` own creating and pushing the Git tag
+and publish the chart in a dependent job with `--skip-git-tag=true`:
+
+```bash
+GITHUB_TOKEN="$(gh auth token)" \
+dagger -m ./scenarios/helm-ci call \
+  --source=charts/kelm \
+  publish-chart \
+  --oci-url=ghcr.io/riftonix/charts \
+  --skip-git-tag=true \
+  --registry-login=rift0nix \
+  --registry-password=env://GITHUB_TOKEN
+```
+
+With `--skip-git-tag=true`, Helm CI ignores `--git-tag-prefix`, skips all Git
+operations (no `.git` directory or `--git-token` is needed), authenticates to
+the OCI registry, checks whether the chart version already exists in OCI, and
+skips dependency updates and push when it is already published.
+
+### Credentials, Tag Semantics, and Recovery
+
+`registry-login` and `registry-password` authenticate the OCI registry before
+checking whether the chart is already published, before updating dependencies,
+and before pushing. Supply both registry fields together. `git-token` is used
+only when `--skip-git-tag=false`. The same GitHub token can be used for both
+secrets if it has package write and repository contents write permissions.
 
 `oci-url` specifies the complete destination without `oci://` or the chart name.
 `registry-address` is optional; when omitted, Helm CI uses the host and optional
-port from `oci-url` for registry login.
+port from `oci-url` for registry login. Supply `--registry-service` when
+publishing to an ephemeral local OCI registry service.
 
-The scenario publishes the chart first, then calls the Git module to ensure the
-release tag exists on the configured remote. It does not use GitHub APIs and
-does not require a second Dagger invocation.
+When `--skip-git-tag=false`, `publish-chart` enforces the same commit-consistency
+and partial-release recovery semantics as `scenarios/go-ci`:
+
+- **Tag points to another commit:** fails with a diagnostic naming the tag,
+  actual commit SHA, and expected `HEAD` SHA without pushing to OCI.
+- **Tag points to `HEAD` and chart already exists in OCI:** returns a skip
+  summary without running dependency updates or re-pushing.
+- **Tag points to `HEAD` and chart is absent in OCI:** packages and pushes the
+  chart and reuses the existing tag.
+- **Chart already exists in OCI and tag is missing:** skips dependency updates
+  and chart push, then creates, pushes, and verifies the missing tag on `HEAD`.
+- **Neither exists:** pushes the chart first, then creates, pushes, and verifies
+  the remote tag via `git ls-remote`; if tag publication fails, the error
+  reports both the published chart reference and the Git failure.
 
 Use real Dagger secrets in CI instead of printing credentials in logs.
