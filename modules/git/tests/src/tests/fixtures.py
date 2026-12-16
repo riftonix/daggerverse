@@ -513,3 +513,171 @@ class SyntheticGitRepos:
                 ]
             )
         )
+
+    def repo_with_component_file_changes(self) -> dagger.Container:
+        """Return a monorepo with mixed component file changes, nested globs, and shared paths."""
+        return (
+            dag.container()
+            .from_(self.fixture_image)
+            .with_workdir("/work/repo")
+            .with_exec(["git", "init", "--initial-branch", "main", "."])
+            .with_exec(["git", "config", "user.name", "Dagger Test"])
+            .with_exec(["git", "config", "user.email", "dagger-test@example.local"])
+            .with_exec(
+                [
+                    "sh",
+                    "-c",
+                    (
+                        "mkdir -p charts/appchart/templates charts/nested/sub charts/nested/templates/sub "
+                        "libs/common shared && "
+                        "printf 'version: 1.0.0\\n' > charts/appchart/Chart.yaml && "
+                        "printf 'appchart\\n' > charts/appchart/README.md && "
+                        "printf 'kind: Deployment\\n' > charts/appchart/templates/deployment.yaml && "
+                        "printf 'version: 1.0.0\\n' > charts/nested/Chart.yaml && "
+                        "printf 'version: 1.0.0\\n' > charts/nested/sub/Chart.yaml && "
+                        "printf 'kind: Deployment\\n' > charts/nested/templates/sub/deployment.yaml && "
+                        "printf 'version: 1.0.0\\n' > libs/common/Chart.yaml && "
+                        "printf 'common\\n' > libs/common/README.md && "
+                        "printf 'shared: 1\\n' > shared/config.yaml && "
+                        "git add . && git commit -m base"
+                    ),
+                ]
+            )
+            .with_exec(["git", "checkout", "-b", "mixed"])
+            .with_exec(
+                [
+                    "sh",
+                    "-c",
+                    (
+                        "printf 'version: 1.1.0\\n' > charts/appchart/Chart.yaml && "
+                        "printf 'version: 1.1.0\\n' > charts/nested/sub/Chart.yaml && "
+                        "printf 'common updated\\n' > libs/common/README.md && "
+                        "git add . && git commit -m mixed"
+                    ),
+                ]
+            )
+            .with_exec(["git", "checkout", "main"])
+            .with_exec(["git", "checkout", "-b", "globs"])
+            .with_exec(
+                [
+                    "sh",
+                    "-c",
+                    (
+                        "printf 'kind: Deployment\\n# changed\\n' > charts/appchart/templates/deployment.yaml && "
+                        "printf 'kind: Deployment\\n# changed\\n' > charts/nested/templates/sub/deployment.yaml && "
+                        "printf 'common glob\\n' > libs/common/README.md && "
+                        "git add . && git commit -m globs"
+                    ),
+                ]
+            )
+            .with_exec(["git", "checkout", "main"])
+            .with_exec(["git", "checkout", "-b", "shared-only"])
+            .with_exec(
+                [
+                    "sh",
+                    "-c",
+                    "printf 'shared: 2\\n' > shared/config.yaml && git add . && git commit -m shared",
+                ]
+            )
+        )
+
+    def repo_with_single_component_file_changes(self) -> dagger.Container:
+        """Return a repo for testing single_component=true with root-relative component_files."""
+        return (
+            dag.container()
+            .from_(self.fixture_image)
+            .with_workdir("/work/repo")
+            .with_exec(["git", "init", "--initial-branch", "main", "."])
+            .with_exec(["git", "config", "user.name", "Dagger Test"])
+            .with_exec(["git", "config", "user.email", "dagger-test@example.local"])
+            .with_exec(
+                [
+                    "sh",
+                    "-c",
+                    (
+                        "mkdir -p charts/kelm shared && "
+                        "printf 'version: 1.0.0\\n' > Chart.yaml && "
+                        "printf 'root\\n' > README.md && "
+                        "printf 'version: 1.0.0\\n' > charts/kelm/Chart.yaml && "
+                        "printf 'kelm\\n' > charts/kelm/README.md && "
+                        "printf 'shared: 1\\n' > shared/config.yaml && "
+                        "git add . && git commit -m base"
+                    ),
+                ]
+            )
+            .with_exec(["git", "checkout", "-b", "root-chart"])
+            .with_exec(
+                [
+                    "sh",
+                    "-c",
+                    "printf 'version: 1.1.0\\n' > Chart.yaml && git add . && git commit -m root-chart",
+                ]
+            )
+            .with_exec(["git", "checkout", "main"])
+            .with_exec(["git", "checkout", "-b", "root-readme"])
+            .with_exec(
+                [
+                    "sh",
+                    "-c",
+                    "printf 'root updated\\n' > README.md && git add . && git commit -m root-readme",
+                ]
+            )
+            .with_exec(["git", "checkout", "main"])
+            .with_exec(["git", "checkout", "-b", "nested-chart"])
+            .with_exec(
+                [
+                    "sh",
+                    "-c",
+                    "printf 'version: 1.1.0\\n' > charts/kelm/Chart.yaml && git add . && git commit -m nested-chart",
+                ]
+            )
+            .with_exec(["git", "checkout", "main"])
+            .with_exec(["git", "checkout", "-b", "nested-readme"])
+            .with_exec(
+                [
+                    "sh",
+                    "-c",
+                    "printf 'kelm updated\\n' > charts/kelm/README.md && git add . && git commit -m nested-readme",
+                ]
+            )
+            .with_exec(["git", "checkout", "main"])
+            .with_exec(["git", "checkout", "-b", "shared-change"])
+            .with_exec(
+                [
+                    "sh",
+                    "-c",
+                    "printf 'shared: 2\\n' > shared/config.yaml && git add . && git commit -m shared-change",
+                ]
+            )
+        )
+
+    def repo_with_file_replaced_by_component_dir(self) -> dagger.Container:
+        """Return a repo where a file at a component path is replaced by a directory."""
+        return (
+            dag.container()
+            .from_(self.fixture_image)
+            .with_workdir("/work/repo")
+            .with_exec(["git", "init", "--initial-branch", "main", "."])
+            .with_exec(["git", "config", "user.name", "Dagger Test"])
+            .with_exec(["git", "config", "user.email", "dagger-test@example.local"])
+            .with_exec(
+                [
+                    "sh",
+                    "-c",
+                    "mkdir -p charts && printf 'placeholder\\n' > charts/appchart && git add . && git commit -m base",
+                ]
+            )
+            .with_exec(["git", "checkout", "-b", "feature"])
+            .with_exec(
+                [
+                    "sh",
+                    "-c",
+                    (
+                        "git rm charts/appchart && "
+                        "mkdir -p charts/appchart && "
+                        "printf 'readme\\n' > charts/appchart/README.md && "
+                        "git add . && git commit -m feature"
+                    ),
+                ]
+            )
+        )

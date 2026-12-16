@@ -60,7 +60,7 @@ Custom patterns replace the defaults. An explicit empty list skips Helm
 unittest. Other YAML files, such as `tests/e2e/kind.yaml`, do not enable the
 unittest step.
 
-Publish one chart and push its chart-scoped release tag in the same call:
+Publish one chart and push its Git release tag in the same call:
 
 ```bash
 export GITHUB_TOKEN="$(gh auth token)"
@@ -78,18 +78,57 @@ dagger -m ./scenarios/helm-ci call \
   --git-token=env://GITHUB_TOKEN
 ```
 
-`registry-login` and `registry-password` authenticate the OCI registry and must
-be supplied together. `git-token` authenticates release tag fetch and push
-operations. One token can serve both purposes when it has package write and
-repository contents write permissions.
+`--git-tag-prefix` is optional. Omit it (or pass `--git-tag-prefix=""`) to
+derive an unprefixed `v<chart-version>` tag; pass a prefix such as
+`libs/argocd` to derive `<git-tag-prefix>/v<chart-version>`. Non-empty prefixes
+that normalize to empty (such as `/` or whitespace) or produce invalid Git ref
+names are rejected.
+
+For composite releases where another job (such as `scenarios/go-ci`) already
+owns the shared `v<version>` Git tag, pass `--skip-git-tag=true`:
+
+```bash
+dagger -m ./scenarios/helm-ci call \
+  --source=charts/kelm \
+  publish-chart \
+  --oci-url=ghcr.io/riftonix/charts \
+  --skip-git-tag=true \
+  --registry-login=rift0nix \
+  --registry-password=env://GITHUB_TOKEN
+```
+
+With `--skip-git-tag=true`, `publish-chart` ignores `--git-tag-prefix`, skips
+all Git operations (no `.git` directory or `--git-token` is required), and uses
+OCI registry lookup for idempotency.
+
+`registry-login` and `registry-password` authenticate the OCI registry before
+checking whether the chart version is already published, before updating
+dependencies, and before pushing; both must be supplied together. `git-token`
+authenticates release tag fetch and push operations when `--skip-git-tag=false`.
+One token can serve both purposes when it has package write and repository
+contents write permissions.
 
 `oci-url` is the complete Helm push destination without `oci://` or the chart
 name. `registry-address` is optional and defaults to the host and port extracted
 from `oci-url`; set it explicitly when the registry login endpoint differs.
+Pass `--registry-service` to bind a local OCI registry service for local
+publication or tests.
 
-The release tag is `<git-tag-prefix>/v<chart-version>`. An existing tag returns
-a successful no-op before registry login or chart publication. A missing tag is
-created and pushed only after the chart is published successfully.
+Release-tag and OCI semantics (aligned with `scenarios/go-ci`) when
+`--skip-git-tag=false`:
+
+- If the release tag already exists on `git-remote` pointing to a commit other
+  than `HEAD`, `publish-chart` fails before pushing to OCI.
+- If the release tag points to `HEAD` and the chart version already exists in
+  OCI, `publish-chart` skips dependency updates and returns a no-op summary.
+- If the release tag points to `HEAD` but the chart is missing from OCI,
+  `publish-chart` pushes the chart and reuses the existing tag.
+- If the chart already exists in OCI but the release tag is missing,
+  `publish-chart` skips dependency updates and chart push, then creates, pushes,
+  and verifies the tag on `HEAD`.
+- New tags are created, pushed, and verified against `HEAD` via `git ls-remote`;
+  if tag publication fails after the chart is pushed, the error reports both the
+  published chart reference and the Git diagnostic.
 
 ## Chart Sync
 
@@ -280,8 +319,8 @@ Chart sync operations use these constructor inputs:
 - `updatecli_container_user_id`: `65532`
 
 `verify-chart` uses the resolved chart directory only. `publish-chart` uses the
-resolved chart directory for Helm operations and scenario-level `source` as the
-Git repository for release tag operations.
+resolved chart directory for Helm operations and, unless `--skip-git-tag=true`,
+uses scenario-level `source` as the Git repository for release tag operations.
 
 The scenario passes `helm_container_user_id` and `git_container_user_id` to
 their modules as `container_user_id`. The public scenario flags stay unchanged.

@@ -19,6 +19,18 @@ dagger -m ./modules/git call ensure-pushed-tag \
   --tag=v1.2.3
 ```
 
+Find components whose `Chart.yaml` changed between two refs:
+
+```bash
+dagger -m ./modules/git call get-changed-components \
+  --source=. \
+  --base-ref=origin/main \
+  --head-ref=HEAD \
+  --component-roots='charts/*' \
+  --component-roots='libs/*' \
+  --component-files='Chart.yaml'
+```
+
 ## Container User Migration
 
 Set `--container-user-id` (Python: `container_user_id`) to override the default

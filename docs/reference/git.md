@@ -94,7 +94,7 @@ dagger -m ./modules/git call \
 ## Components
 
 - `get_components(component_roots) -> list[str]`
-- `get_changed_components(base_ref, head_ref, component_roots, shared_paths=None, single_component=False) -> list[str]`
+- `get_changed_components(base_ref, head_ref, component_roots, shared_paths=None, single_component=False, component_files=None) -> list[str]`
 
 Monorepo example:
 
@@ -107,6 +107,24 @@ dagger -m ./modules/git call get-changed-components \
   --component-roots=packages/* \
   --shared-paths=.github/workflows
 ```
+
+Filter changed components by component-relative file paths or POSIX glob patterns (`*` matches within a single path segment; `**` matches across directories):
+
+```bash
+dagger -m ./modules/git call get-changed-components \
+  --source=. \
+  --base-ref=origin/main \
+  --head-ref=HEAD \
+  --component-roots='charts/*' \
+  --component-roots='libs/*' \
+  --component-files='Chart.yaml'
+```
+
+`component_files` accepts relative POSIX paths or globs (for example `Chart.yaml`, `templates/*.yaml`, or `templates/**/*.yaml`) and rejects empty, whitespace-only, absolute, trailing-slash, `.`, `//`, `..`, or NUL-containing entries. Patterns are evaluated relative to each returned component root:
+
+- In multi-component mode (`single_component=false`), a component is returned only if at least one changed file inside that component directory matches `component_files`.
+- In single-component mode (`single_component=true`), the returned component is `.`, so `component_files` patterns are evaluated relative to the repository root (for example `Chart.yaml` for a root chart, or `charts/kelm/Chart.yaml` / `**/Chart.yaml` for a nested chart).
+- `shared_paths` overrides `component_files`: when a changed file matches `shared_paths`, all discovered components (or `["."]` in single-component mode) are returned regardless of `component_files`.
 
 Single-component repository example:
 

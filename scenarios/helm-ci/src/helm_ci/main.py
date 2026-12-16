@@ -1,6 +1,8 @@
 import json
 import re
 from typing import Annotated, Self
+from urllib.parse import urlsplit
+from uuid import uuid4
 
 import dagger
 from dagger import DefaultPath, Doc, dag, function, object_type
@@ -35,6 +37,18 @@ DEFAULT_CHART_SYNC_CONFIG_PATH = "updatecli/values.yaml"
 CHART_SYNC_CONFIG_PATH = re.compile(r"[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*")
 GITHUB_REPOSITORY = re.compile(r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+")
 UPDATECLI_GITHUB_TOKEN = "UPDATECLI_GITHUB_TOKEN"
+TAG_REFSPEC = "+refs/tags/*:refs/tags/*"
+_GIT_REF_FORBIDDEN = re.compile(r"[\x00-\x20\x7f~^:?*\[\\]")
+_PROXY_VARIABLES = (
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "FTP_PROXY",
+    "ALL_PROXY",
+    "http_proxy",
+    "https_proxy",
+    "ftp_proxy",
+    "all_proxy",
+)
 
 
 @object_type
@@ -151,10 +165,16 @@ class HelmCi:
         git_token: dagger.Secret | None,
         git_host: str,
         git_username: str,
+        *,
+        fresh_attempt: bool = False,
     ):
         """Return the repository Git module with optional HTTPS authentication."""
+        # Use a fresh Git snapshot so Dagger also re-executes remote tag fetches.
+        source = self.source
+        if fresh_attempt:
+            source = source.with_new_file(".git/dagger-release-attempt", uuid4().hex)
         git = dag.git(
-            source=self.source,
+            source=source,
             image_registry=self.git_image_registry,
             image_repository=self.git_image_repository,
             image_tag=self.git_image_tag,
@@ -212,26 +232,24 @@ class HelmCi:
     @function
     async def get_chart_release_tag(
         self,
-        git_tag_prefix: Annotated[str, Doc("Git release tag prefix for the chart")],
+        git_tag_prefix: Annotated[str | None, Doc("Optional Git release tag prefix for the chart")] = None,
         chart_source: Annotated[
             dagger.Directory | None,
             Doc("Optional Helm chart directory; defaults to the scenario source"),
         ] = None,
         version: Annotated[str | None, Doc("Optional chart version override")] = None,
     ) -> str:
-        """Return the chart-scoped Git release tag."""
-        normalized_git_tag_prefix = git_tag_prefix.strip("/")
-        if not normalized_git_tag_prefix:
-            raise ValueError("git_tag_prefix: must not be empty")
-
+        """Return the Git release tag for a chart."""
+        _normalize_git_tag_prefix(git_tag_prefix)
         chart_source = chart_source or self.source
         if not await chart_source.glob("Chart.yaml"):
             raise ValueError("chart_source: not a Helm chart (missing Chart.yaml)")
 
-        chart_version = await self._helm(source=chart_source).get_chart_version()
-        if not chart_version:
+        chart_version = (await self._helm(source=chart_source).get_chart_version()).strip()
+        resolved_version = (version or "").strip() or chart_version
+        if not resolved_version:
             raise ValueError("chart_source: missing version in Chart.yaml")
-        return f"{normalized_git_tag_prefix}/v{version or chart_version}"
+        return _format_release_tag(version=resolved_version, git_tag_prefix=git_tag_prefix)
 
     @function
     def get_oci_registry_host(
@@ -244,11 +262,13 @@ class HelmCi:
             raise ValueError("oci_url: must not be empty")
         return normalized_oci_url.split("/", 1)[0]
 
-    @function
+    @function(cache="never")
     async def publish_chart(
         self,
         oci_url: Annotated[str, Doc("OCI destination URL without the chart name")],
-        git_tag_prefix: Annotated[str, Doc("Git release tag prefix for the chart")],
+        git_tag_prefix: Annotated[
+            str | None, Doc("Optional Git release tag prefix for the chart; ignored when skip_git_tag is true")
+        ] = None,
         git_token: Annotated[dagger.Secret | None, Doc("Optional HTTPS token used to push the release Git tag")] = None,
         chart_source: Annotated[
             dagger.Directory | None,
@@ -270,48 +290,130 @@ class HelmCi:
         git_host: Annotated[str, Doc("HTTPS Git host used for release tag authentication")] = "github.com",
         git_username: Annotated[str, Doc("HTTPS Git username used for release tag authentication")] = "x-access-token",
         git_remote: Annotated[str, Doc("Git remote that receives the release tag")] = "origin",
+        skip_git_tag: Annotated[bool, Doc("Skip Git release tag checks and tag push")] = False,
+        registry_service: Annotated[
+            dagger.Service | None, Doc("Optional OCI registry service for local publication")
+        ] = None,
     ) -> str:
-        """Publish one Helm chart and push its Git release tag."""
+        """Publish one Helm chart to OCI and optionally manage its Git release tag."""
         chart_source = chart_source or self.source
         normalized_oci_url = oci_url.removeprefix("oci://").strip("/")
         if not normalized_oci_url:
             raise ValueError("oci_url: must not be empty")
-        release_tag = await self.get_chart_release_tag(
-            git_tag_prefix=git_tag_prefix,
-            chart_source=chart_source,
-            version=version,
-        )
         if bool(registry_login) != bool(registry_password):
             raise ValueError("registry_login and registry_password must be supplied together")
+        if not skip_git_tag:
+            if not git_remote.strip() or git_remote.startswith("-"):
+                raise ValueError("git_remote must be a Git remote name")
+            _normalize_git_tag_prefix(git_tag_prefix)
+        if not await chart_source.glob("Chart.yaml"):
+            raise ValueError("chart_source: not a Helm chart (missing Chart.yaml)")
 
-        git = await self._git_with_optional_auth(
-            git_token=git_token,
-            git_host=git_host,
-            git_username=git_username,
-        )
-        git = git.with_fetched_tags(remote=git_remote)
-        if await git.has_tag(tag=release_tag):
-            return f"skipped: release tag already exists\nrelease tag: {release_tag}"
+        metadata = json.loads(await self._helm(source=chart_source).get_chart_metadata_json())
+        chart_name = str(metadata.get("name", "")).strip()
+        if not chart_name:
+            raise ValueError("chart_source: missing name in Chart.yaml")
+        chart_version = str(metadata.get("version", "")).strip()
+        resolved_version = (version or "").strip() or chart_version
+        if not resolved_version:
+            raise ValueError("chart_source: missing version in Chart.yaml")
+
+        oci_chart_url = f"{normalized_oci_url}/{chart_name}"
+        chart_ref = f"oci://{oci_chart_url}:{resolved_version}"
+
+        git = None
+        commit = ""
+        release_tag = ""
+        tag_ref = ""
+        tag_exists = False
+        if not skip_git_tag:
+            release_tag = _format_release_tag(version=resolved_version, git_tag_prefix=git_tag_prefix)
+            tag_ref = f"refs/tags/{release_tag}"
+            git = await self._git_with_optional_auth(
+                git_token=git_token,
+                git_host=git_host,
+                git_username=git_username,
+                fresh_attempt=True,
+            )
+            git = git.with_fetched_refs(remote=git_remote, refspecs=[TAG_REFSPEC], prune=True)
+            commit = (await git.get_head_sha()).strip()
+            tag_exists = release_tag in await git.get_tags(pattern=release_tag)
+            if tag_exists:
+                _check_tag_commit(tag_ref, (await git.ensure_ref(ref=f"{tag_ref}^{{commit}}")).strip(), commit)
 
         chart = self._helm(source=chart_source)
-        if with_dependency_update:
-            chart = chart.with_dependency_update()
-
+        chart_container = chart.container().with_env_variable("DAGGER_OCI_LOOKUP_ID", uuid4().hex)
+        if registry_service is not None:
+            registry_host = self.get_oci_registry_host(oci_url=normalized_oci_url)
+            registry_hostname = _registry_hostname(registry_host)
+            no_proxy = ",".join(dict.fromkeys([registry_hostname, registry_host]))
+            for proxy_var in _PROXY_VARIABLES:
+                chart_container = chart_container.with_env_variable(proxy_var, "")
+            chart_container = (
+                chart_container.with_service_binding(registry_hostname, registry_service)
+                .with_env_variable("NO_PROXY", no_proxy)
+                .with_env_variable("no_proxy", no_proxy)
+            )
+        chart = chart.with_container(container=chart_container)
         if registry_login and registry_password:
             chart = chart.with_registry_login(
                 username=registry_login,
                 password=registry_password,
                 address=registry_address or self.get_oci_registry_host(oci_url=normalized_oci_url),
             )
-        package_name = await chart.push(
-            oci_url=normalized_oci_url,
-            version=version or "",
-            app_version=app_version or "",
+
+        already_published = await chart.is_already_published(
+            oci_chart_url=oci_chart_url,
+            version=resolved_version,
             insecure=insecure,
         )
 
-        await git.ensure_pushed_tag(tag=release_tag, remote=git_remote)
-        return f"published: {package_name}\nrelease tag: {release_tag}"
+        if skip_git_tag:
+            if already_published:
+                return f"skipped: chart already published\nchart: {chart_ref}"
+            if with_dependency_update:
+                chart = chart.with_dependency_update()
+            pushed_package = await chart.push(
+                oci_url=normalized_oci_url,
+                version=version or "",
+                app_version=app_version or "",
+                insecure=insecure,
+            )
+            return f"published: {pushed_package}"
+
+        if tag_exists and already_published:
+            return f"skipped: chart and release tag already exist\nchart: {chart_ref}\nrelease tag: {release_tag}"
+
+        package_name: str | None = None
+        if not already_published:
+            if with_dependency_update:
+                chart = chart.with_dependency_update()
+            package_name = await chart.push(
+                oci_url=normalized_oci_url,
+                version=version or "",
+                app_version=app_version or "",
+                insecure=insecure,
+            )
+
+        if not tag_exists and git is not None:
+            try:
+                git = git.create_tag(tag=release_tag).push_tag(tag=tag_ref, remote=git_remote)
+                # Read the push result in the same snapshot, including for a filesystem remote.
+                output = await (
+                    git.container()
+                    .with_env_variable("DAGGER_TAG_LOOKUP_ID", uuid4().hex)
+                    .with_exec(["git", "ls-remote", "--tags", "--", git_remote, tag_ref, f"{tag_ref}^{{}}"])
+                    .stdout()
+                )
+                refs = {ref: sha for sha, ref in (line.split("\t", 1) for line in output.splitlines() if "\t" in line)}
+                _check_tag_commit(tag_ref, refs.get(f"{tag_ref}^{{}}", refs.get(tag_ref)), commit)
+            except (dagger.QueryError, ValueError) as error:
+                prefix = f"chart published as {package_name} ({chart_ref}), but " if package_name is not None else ""
+                raise RuntimeError(f"{prefix}release tag {release_tag} failed:\n{_diagnostic(error)}") from None
+
+        if package_name is not None:
+            return f"published: {package_name}\nrelease tag: {release_tag}"
+        return f"reused: {chart_ref}\nrelease tag: {release_tag}"
 
     def _updatecli(self):
         """Return the configured Updatecli module instance with source as the working tree."""
@@ -450,3 +552,53 @@ class HelmCi:
             .with_secret_variable(name=UPDATECLI_GITHUB_TOKEN, secret=github_token)
             .apply(config=manifest)
         )
+
+
+def _normalize_git_tag_prefix(git_tag_prefix: str | None) -> str | None:
+    if git_tag_prefix is None or git_tag_prefix == "":
+        return None
+    if not git_tag_prefix.strip().strip("/"):
+        raise ValueError("git_tag_prefix: must not be empty")
+    return git_tag_prefix.strip("/")
+
+
+def _format_release_tag(version: str, git_tag_prefix: str | None) -> str:
+    normalized_prefix = _normalize_git_tag_prefix(git_tag_prefix)
+    git_tag = f"{normalized_prefix}/v{version}" if normalized_prefix is not None else f"v{version}"
+    _validate_git_tag(git_tag)
+    return git_tag
+
+
+def _validate_git_tag(git_tag: str) -> None:
+    components = git_tag.split("/")
+    invalid = (
+        not git_tag
+        or git_tag == "@"
+        or git_tag.startswith(("/", "-"))
+        or git_tag.endswith(("/", "."))
+        or ".." in git_tag
+        or "@{" in git_tag
+        or _GIT_REF_FORBIDDEN.search(git_tag) is not None
+        or any(not component or component.startswith(".") or component.endswith(".lock") for component in components)
+    )
+    if invalid:
+        raise ValueError(f"invalid Git release tag {git_tag!r}")
+
+
+def _registry_hostname(registry_host: str) -> str:
+    hostname = urlsplit(f"//{registry_host}").hostname
+    return hostname or registry_host.split(":", 1)[0]
+
+
+def _check_tag_commit(ref: str, actual: str | None, expected: str) -> None:
+    if actual is None:
+        raise ValueError(f"release tag {ref} is missing from the Git remote")
+    if actual != expected:
+        raise ValueError(f"release tag {ref} points to {actual}, expected commit {expected}")
+
+
+def _diagnostic(error: Exception) -> str:
+    if isinstance(error, dagger.ExecError):
+        output = "\n".join(part for part in (error.stdout.strip(), error.stderr.strip()) if part)
+        return output or str(error)
+    return str(error)
