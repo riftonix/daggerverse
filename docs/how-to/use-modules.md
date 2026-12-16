@@ -52,7 +52,7 @@ site rendering must be reproducible:
 ```bash
 dagger -m ./scenarios/static-site call \
   --source=./site \
-  --hugo-image-tag=0.165.0-10.5.5 \
+  --hugo-image-tag=0.165.0-10.7.1 \
   verify-site \
   --site-base-url=https://example.com/ \
   --engine=hugo

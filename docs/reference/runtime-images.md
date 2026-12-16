@@ -57,7 +57,7 @@ Example:
 ```bash
 dagger -m ./modules/hugo call \
   --source=./site \
-  --image-tag=0.165.0-10.5.5 \
+  --image-tag=0.165.0-10.7.1 \
   build \
   --site-base-url=https://example.com/
 ```
@@ -106,7 +106,7 @@ Example static-site pin:
 ```bash
 dagger -m ./scenarios/static-site call \
   --source=./site \
-  --hugo-image-tag=0.165.0-10.7.0 \
+  --hugo-image-tag=0.165.0-10.7.1 \
   --hugo-container-user-id=65532 \
   verify-site \
   --site-base-url=https://example.com/ \
