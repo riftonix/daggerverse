@@ -10,7 +10,7 @@ The constructor accepts the site through `source` plus optional Hugo image and n
 dagger -m ./scenarios/static-site call \
   --source=./site \
   --npm-registry=https://npm.example.test/ \
-  --hugo-image-tag=0.165.0-10.5.5 \
+  --hugo-image-tag=0.165.0-10.7.1 \
   verify-site \
   --site-base-url=https://example.com/ \
   --engine=hugo
@@ -19,7 +19,7 @@ dagger -m ./scenarios/static-site call \
 ```bash
 dagger -m ./scenarios/static-site call \
   --source=./site \
-  --hugo-image-tag=0.165.0-10.5.5 \
+  --hugo-image-tag=0.165.0-10.7.1 \
   render-site \
   --site-base-url=https://example.com/ \
   --engine=hugo \
@@ -65,7 +65,7 @@ Sources remain unchanged and do not need `go.mod`. The caller obtains or checks 
 
 - `hugo_image_registry`: `ghcr.io`
 - `hugo_image_repository`: `riftonix/container-images/hugo-autoprefixer`
-- `hugo_image_tag`: `0.165.0-10.5.5`
+- `hugo_image_tag`: `0.165.0-10.7.1`
 - `hugo_container_user_id`: `65532`
 - `npm_registry`: optional npm registry or proxy URL
 

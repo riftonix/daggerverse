@@ -50,6 +50,7 @@ class Tests:
         await self.rendered_output_exists()
         await self.unique_content_mount_paths_pass()
         await self.duplicate_content_mount_paths_are_reported()
+        await self.duplicate_content_mount_paths_fail()
         await self.composed_content_is_rendered()
         await self.fixture_has_no_go_metadata()
 
@@ -98,6 +99,27 @@ class Tests:
         test_case.assertIn("content/docs/shared/page.md", message)
         test_case.assertIn("first:content->content/docs/shared", message)
         test_case.assertIn("second:content->content/docs/shared", message)
+
+    @function
+    async def duplicate_content_mount_paths_fail(self) -> None:
+        """Fail validation before invoking Hugo when mounts collide."""
+        source = self._component_sources()
+        test_case = TestCase()
+        try:
+            await dag.static_site(
+                content_sources=[source.directory("first"), source.directory("second")],
+                content_source_paths=["content", "content"],
+                content_target_paths=["content/docs/shared", "content/docs/shared"],
+                content_contributors=["first", "second"],
+            ).validate_content_mounts()
+        except BaseException as exc:
+            message = str(exc)
+            test_case.assertIn("Static-site content path collision", message)
+            test_case.assertIn("content/docs/shared/page.md", message)
+            test_case.assertIn("first:content->content/docs/shared", message)
+            test_case.assertIn("second:content->content/docs/shared", message)
+        else:
+            test_case.fail("expected duplicate content mount paths to fail")
 
     @function
     async def composed_content_is_rendered(self) -> None:

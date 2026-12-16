@@ -11,12 +11,38 @@ The Hugo module SHALL require `package.json` and `package-lock.json` in the site
 - **WHEN** a caller builds or validates a site without `package.json` or `package-lock.json`
 - **THEN** the module fails with an error identifying the missing required manifest
 
+#### Scenario: Optional npm registry is configured
+- **WHEN** a caller creates the Hugo module with `npm_registry`
+- **THEN** the module configures npm to install dependencies from that registry or proxy URL
+
 ### Requirement: Go-Free Hugo Execution
 The Hugo module SHALL build and validate sites without invoking Hugo Module commands or requiring Go module metadata.
 
 #### Scenario: Npm-based Docsy site renders without Go metadata
 - **WHEN** a valid site configures Docsy from `node_modules` and contains no `go.mod` or `go.sum`
 - **THEN** the module renders and validates the site without invoking `hugo mod`
+
+## MODIFIED Requirements
+
+### Requirement: Hugo Runtime Image Inputs
+The Hugo module SHALL expose the standard runtime image inputs for the container used to execute Hugo.
+
+#### Scenario: Caller overrides Hugo image tag
+- **WHEN** a caller creates the Hugo module with `image_registry`, `image_repository`, or `image_tag`
+- **THEN** the module SHALL use those values when constructing the Hugo execution container
+
+#### Scenario: Caller uses default Hugo image
+- **WHEN** a caller creates the Hugo module without overriding runtime image inputs
+- **THEN** the module SHALL continue using the prepared Hugo Autoprefixer image defaults
+
+#### Scenario: Hugo runtime image is visible to callers
+- **WHEN** CI needs to synchronize Hugo site configuration with the image used to render the site
+- **THEN** the required Hugo image tag SHALL be available as a public module input
+
+#### Scenario: Hugo tests use configured runtime image inputs
+- **WHEN** the Hugo test module runs direct Hugo module integration checks
+- **THEN** direct Hugo module calls SHALL use the test module constructor runtime image inputs
+- **AND** direct Hugo module checks SHALL cover npm dependency installation and Go-free site rendering while external content composition stays in the static-site scenario tests
 
 ## REMOVED Requirements
 

@@ -9,7 +9,7 @@ live in [Hugo module reference](../../docs/reference/hugo.md).
 
 - `image_registry`: `ghcr.io`
 - `image_repository`: `riftonix/container-images/hugo-autoprefixer`
-- `image_tag`: `0.165.0-10.7.0`
+- `image_tag`: `0.165.0-10.7.1`
 - `container_user_id`: `65532`
 - `npm_registry`: unset, uses the npm default or caller configuration
 
@@ -20,7 +20,7 @@ uses `module.hugoVersion.min` to describe the runtime builder version.
 dagger -m ./modules/hugo call \
   --source=./site \
   --npm-registry=https://npm.example.test/ \
-  --image-tag=0.165.0-10.7.0 \
+  --image-tag=0.165.0-10.7.1 \
   build \
   --site-base-url=https://example.com/
 ```
