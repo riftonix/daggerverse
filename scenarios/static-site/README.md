@@ -14,7 +14,7 @@ Pass the npm-based site tree through the scenario constructor as `--source`:
 dagger -m ./scenarios/static-site call \
   --source=./site \
   --npm-registry=https://npm.example.test/ \
-  --hugo-image-tag=0.165.0-10.5.5 \
+  --hugo-image-tag=0.165.0-10.7.1 \
   verify-site \
   --site-base-url=https://example.com/ \
   --engine=hugo
@@ -25,7 +25,7 @@ Render uses the same constructor inputs:
 ```bash
 dagger -m ./scenarios/static-site call \
   --source=./site \
-  --hugo-image-tag=0.165.0-10.5.5 \
+  --hugo-image-tag=0.165.0-10.7.1 \
   render-site \
   --site-base-url=https://example.com/ \
   --engine=hugo \
@@ -39,7 +39,7 @@ them to the Hugo module:
 
 - `hugo_image_registry`: `ghcr.io`
 - `hugo_image_repository`: `riftonix/container-images/hugo-autoprefixer`
-- `hugo_image_tag`: `0.165.0-10.5.5`
+- `hugo_image_tag`: `0.165.0-10.7.1`
 - `hugo_container_user_id`: `65532`
 - `npm_registry`: optional npm registry or caching proxy URL
 

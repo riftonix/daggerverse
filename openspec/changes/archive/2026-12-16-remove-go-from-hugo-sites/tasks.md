@@ -17,7 +17,7 @@
 
 ## 4. Contracts and Documentation
 
-- [ ] 4.1 Update main Hugo and static-site specifications to describe the implemented npm and Dagger composition behavior; verify they contain no current Hugo Module requirements. Deferred to OpenSpec archive, which applies the validated delta specs.
+- [x] 4.1 Update main Hugo and static-site specifications to describe the implemented npm and Dagger composition behavior; verify they contain no current Hugo Module requirements.
 - [x] 4.2 Update module, scenario, and repository documentation and command examples; verify documented APIs, image tags, and site layouts match implementation.
 
 ## 5. Verification

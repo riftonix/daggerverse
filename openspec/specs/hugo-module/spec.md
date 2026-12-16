@@ -1,7 +1,7 @@
 ## Purpose
 
-Define the Hugo Dagger module contract for reproducible Hugo site rendering,
-strict validation, and Hugo module preparation.
+Define the Hugo Dagger module contract for reproducible npm-based Hugo site
+rendering and strict validation.
 
 ## Requirements
 
@@ -12,12 +12,27 @@ The Hugo module SHALL use `ghcr.io/riftonix/container-images/hugo-autoprefixer:0
 - **WHEN** a caller creates the Hugo module without overriding image parameters
 - **THEN** the module uses the prepared Hugo Autoprefixer image from GHCR
 
-### Requirement: No Runtime Npm Install in Normal Build
-The Hugo module SHALL NOT install npm packages during its normal build or validation path.
+### Requirement: Lockfile-Pinned Npm Theme Dependencies
+The Hugo module SHALL require `package.json` and `package-lock.json` in the site root and SHALL install the lockfile-pinned dependencies with lifecycle scripts disabled before build and validation.
 
-#### Scenario: Build uses prepared tools
-- **WHEN** a caller builds a Hugo site through the normal build function
-- **THEN** the module runs Hugo using tools already present in the container image
+#### Scenario: Site dependencies are installed
+- **WHEN** a caller builds or validates a site with npm manifests
+- **THEN** the module installs the exact dependencies from `package-lock.json` before invoking Hugo
+
+#### Scenario: Missing npm manifest fails
+- **WHEN** a caller builds or validates a site without `package.json` or `package-lock.json`
+- **THEN** the module fails with an error identifying the missing required manifest
+
+#### Scenario: Optional npm registry is configured
+- **WHEN** a caller creates the Hugo module with `npm_registry`
+- **THEN** the module configures npm to install dependencies from that registry or proxy URL
+
+### Requirement: Go-Free Hugo Execution
+The Hugo module SHALL build and validate sites without invoking Hugo Module commands or requiring Go module metadata.
+
+#### Scenario: Npm-based Docsy site renders without Go metadata
+- **WHEN** a valid site configures Docsy from `node_modules` and contains no `go.mod` or `go.sum`
+- **THEN** the module renders and validates the site without invoking `hugo mod`
 
 ### Requirement: Hugo Site Build
 The Hugo module SHALL render a Hugo site to a Dagger directory using the caller-provided base URL.
@@ -48,39 +63,6 @@ The Hugo module SHALL include a Dagger test module that can be run through the r
 - **WHEN** `make tests module hugo` runs
 - **THEN** the tests build and validate the Docsy fixture site through the Hugo module
 
-### Requirement: Hugo Module Preparation
-The Hugo module SHALL provide operations for creating or preparing Hugo modules without requiring static-site publication.
-
-#### Scenario: Hugo module can be initialized
-- **WHEN** a caller requests Hugo module preparation for a source directory
-- **THEN** the module can initialize or update Hugo module metadata without rendering a public site
-
-#### Scenario: Hugo module imports can be resolved
-- **WHEN** a caller prepares a Hugo source with module imports
-- **THEN** the module resolves the Hugo module dependencies without publishing a site
-
-### Requirement: Content Module Path Neutrality
-The Hugo module SHALL support content-only Hugo modules that do not encode their final path within an importing site.
-
-#### Scenario: Content module exposes standard content directory
-- **WHEN** a reusable documentation module contains Hugo content
-- **THEN** it can expose that content through the standard `content` component directory
-
-#### Scenario: Importing site chooses content mount target
-- **WHEN** an importing site needs the documentation under a site-specific path
-- **THEN** the importing site configures the import mount target instead of requiring the content module to know that path
-
-### Requirement: Multiple Hugo Module Roots
-The Hugo module SHALL support preparing independent Hugo module roots so a composed site can import them separately.
-
-#### Scenario: Docs module is prepared independently
-- **WHEN** a caller prepares the `docs` module root
-- **THEN** the module validates Hugo module metadata for `docs` without requiring the main site
-
-#### Scenario: OpenSpec module is prepared independently
-- **WHEN** a caller prepares the `openspec` module root
-- **THEN** the module validates Hugo module metadata for `openspec` without requiring the main site
-
 ### Requirement: Hugo Runtime Image Inputs
 The Hugo module SHALL expose the standard runtime image inputs for the container used to execute Hugo.
 
@@ -99,7 +81,7 @@ The Hugo module SHALL expose the standard runtime image inputs for the container
 #### Scenario: Hugo tests use configured runtime image inputs
 - **WHEN** the Hugo test module runs direct Hugo module integration checks
 - **THEN** direct Hugo module calls SHALL use the test module constructor runtime image inputs
-- **AND** component module import rendering SHALL be covered in the Hugo test module rather than in the static-site scenario tests
+- **AND** direct Hugo module checks SHALL cover npm dependency installation and Go-free site rendering while external content composition stays in the static-site scenario tests
 
 ### Requirement: Hugo Container User Input
 The Hugo module SHALL expose container execution user configuration through `container_user_id`.

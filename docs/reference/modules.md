@@ -110,7 +110,7 @@ Builds and validates npm-based Hugo sites without Go or Hugo Modules.
 - Main source: `modules/hugo/src/hugo/main.py`
 - Detailed reference: [Hugo module reference](hugo.md)
 - Typical command: `dagger -m ./modules/hugo call --source=./site build --site-base-url=https://example.com/`
-- Reproducible command: `dagger -m ./modules/hugo call --source=./site --image-tag=0.165.0-10.5.5 build --site-base-url=https://example.com/`
+- Reproducible command: `dagger -m ./modules/hugo call --source=./site --image-tag=0.165.0-10.7.1 build --site-base-url=https://example.com/`
 
 ## jreleaser
 
@@ -230,5 +230,5 @@ rendering workflows.
 - Detailed reference: [Static site scenario reference](static-site.md)
 - Typical verify command: `dagger -m ./scenarios/static-site call --source=./site verify-site --site-base-url=https://example.com/ --engine=hugo`
 - Typical render command: `dagger -m ./scenarios/static-site call --source=./site render-site --site-base-url=https://example.com/ --engine=hugo --output=./public`
-- Reproducible verify command: `dagger -m ./scenarios/static-site call --source=./site --hugo-image-tag=0.165.0-10.5.5 verify-site --site-base-url=https://example.com/ --engine=hugo`
+- Reproducible verify command: `dagger -m ./scenarios/static-site call --source=./site --hugo-image-tag=0.165.0-10.7.1 verify-site --site-base-url=https://example.com/ --engine=hugo`
 - CI use cases: verify and render caller-selected static sites, compose explicit external content mounts, validate collisions, and keep provider-specific Pages lifecycle in workflow YAML.

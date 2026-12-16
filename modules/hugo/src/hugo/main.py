@@ -98,7 +98,7 @@ class Hugo:
 
     @function
     def with_npm_dependencies(self) -> dagger.Container:
-        """Return the runtime after optional lockfile-pinned npm installation."""
+        """Return the runtime after lockfile-pinned npm installation."""
         return self._with_npm_dependencies(self.container())
 
     @function

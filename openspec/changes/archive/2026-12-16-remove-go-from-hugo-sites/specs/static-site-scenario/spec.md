@@ -52,7 +52,7 @@ The static-site automation SHALL support composing component documentation and O
 - **THEN** the caller can select `content/docs/components/container-images` as its target
 
 #### Scenario: OpenSpec specs are mounted under shared specs
-- **WHEN** a caller mounts component `openspec/specs` and `openspec/changes/archive` directories
+- **WHEN** a caller mounts a component `openspec/specs` directory
 - **THEN** the caller can select `content/docs/specs` as the specs target
 
 #### Scenario: OpenSpec archive is mounted under shared changes archive

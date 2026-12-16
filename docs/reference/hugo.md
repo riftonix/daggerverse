@@ -4,7 +4,7 @@
 
 ## Defaults
 
-- Image: `ghcr.io/riftonix/container-images/hugo-autoprefixer:0.165.0-10.7.0`
+- Image: `ghcr.io/riftonix/container-images/hugo-autoprefixer:0.165.0-10.7.1`
 - `container_user_id`: `65532`
 - Workdir: `/tmp/hugo/site`
 - npm registry: npm default
@@ -25,7 +25,7 @@ Declare Docsy in `package.json`:
 {
   "private": true,
   "devDependencies": {
-    "@docsy/theme": "0.17.0"
+    "@docsy/theme": "0.18.1"
   }
 }
 ```
@@ -41,18 +41,20 @@ Do not add `go.mod`, `go.sum`, or `module.imports` for the theme.
 
 ## Functions
 
-`build(source, site_base_url)` installs npm dependencies, renders the site, and returns `public` as a Dagger `Directory`.
+All functions operate on the constructor `source` directory.
 
-`validate(source, site_base_url)` installs npm dependencies and runs Hugo configuration and rendering checks with strict warning, path, and localization flags.
+`build(site_base_url)` installs npm dependencies, renders the site, and returns `public` as a Dagger `Directory`.
 
-`with_npm_dependencies(source)` returns the prepared runtime for inspection or extension.
+`validate(site_base_url)` installs npm dependencies and runs Hugo configuration and rendering checks with strict warning, path, and localization flags.
+
+`with_npm_dependencies()` returns the prepared runtime for inspection or extension.
 
 ## Examples
 
 ```bash
 dagger -m ./modules/hugo call \
   --source=./site \
-  --image-tag=0.165.0-10.7.0 \
+  --image-tag=0.165.0-10.7.1 \
   build \
   --site-base-url=https://example.com/ \
   --output=./public
@@ -61,7 +63,7 @@ dagger -m ./modules/hugo call \
 ```bash
 dagger -m ./modules/hugo call \
   --source=./site \
-  --image-tag=0.165.0-10.7.0 \
+  --image-tag=0.165.0-10.7.1 \
   validate \
   --site-base-url=https://example.com/
 ```
