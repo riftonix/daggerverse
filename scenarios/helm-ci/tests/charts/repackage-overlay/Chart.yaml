@@ -1,0 +1,13 @@
+apiVersion: v2
+name: kelm-overlay
+version: 0.3.0
+appVersion: 0.3.0
+type: application
+description: Overlay chart description
+home: https://overlay.example.com
+sources:
+  - https://overlay.example.com/src
+keywords:
+  - kelm
+annotations:
+  custom/key: overlay

@@ -6,6 +6,7 @@ from typing import Annotated, Self
 from unittest import TestCase
 from uuid import uuid4
 
+import yaml
 from dagger import Directory, Doc, ExecError, QueryError, Service, dag, function, object_type
 
 from .fixtures import (
@@ -14,6 +15,7 @@ from .fixtures import (
     REGISTRY_IMAGE_REPOSITORY,
     REGISTRY_IMAGE_TAG,
     REGISTRY_PORT,
+    scenario,
 )
 from .sync_charts import SyncChartsTests
 
@@ -100,6 +102,8 @@ class Tests:
         await self.publish_chart_rejects_existing_tag_on_different_commit()
         await self.publish_chart_recovers_partial_releases()
         await self.publish_chart_reports_published_chart_when_tag_push_fails()
+        await self.repackages_base_chart()
+        await self.repackage_rejects_invalid_urls()
         await self.gets_oci_registry_host()
         await self.gets_oci_registry_host_with_port()
         await self.sync_charts().all()
@@ -248,7 +252,7 @@ class Tests:
                 "git_tag_prefix: must not be empty",
                 await self._failure_output(
                     helm_ci.publish_chart(
-                        oci_url="registry.invalid/charts",
+                        target_oci_url="registry.invalid/charts",
                         git_tag_prefix=empty_prefix,
                         git_token=dag.set_secret("helm-ci-test-git-token", "unused"),
                     )
@@ -264,7 +268,7 @@ class Tests:
                 "invalid Git release tag",
                 await self._failure_output(
                     helm_ci.publish_chart(
-                        oci_url="registry.invalid/charts",
+                        target_oci_url="registry.invalid/charts",
                         git_tag_prefix=invalid_prefix,
                     )
                 ),
@@ -276,7 +280,7 @@ class Tests:
         helm_ci = self._helm_ci(self._fixture_chart())
         error = await self._failure_output(
             helm_ci.publish_chart(
-                oci_url="registry.invalid/charts",
+                target_oci_url="registry.invalid/charts",
                 git_tag_prefix="charts/missing",
                 git_token=dag.set_secret("helm-ci-test-override-git-token", "unused"),
                 chart_source=self._non_chart_directory(),
@@ -291,7 +295,7 @@ class Tests:
         helm_ci = self._helm_ci(self._fixture_chart())
         error = await self._failure_output(
             helm_ci.publish_chart(
-                oci_url="registry.invalid/charts",
+                target_oci_url="registry.invalid/charts",
                 git_tag_prefix="charts/ns-configurator",
                 git_token=dag.set_secret("helm-ci-paired-auth-git-token", "unused"),
                 registry_login="registry-user",
@@ -308,7 +312,7 @@ class Tests:
         try:
             helm_ci = self._helm_ci(self._fixture_chart(), helm_container_user_id="12345")
             published = await helm_ci.publish_chart(
-                oci_url=oci_url,
+                target_oci_url=oci_url,
                 git_tag_prefix="/",
                 skip_git_tag=True,
                 insecure=True,
@@ -316,7 +320,7 @@ class Tests:
                 with_dependency_update=False,
             )
             skipped = await helm_ci.publish_chart(
-                oci_url=oci_url,
+                target_oci_url=oci_url,
                 git_tag_prefix="bad..prefix",
                 chart_source=self._chart_with_unreachable_dependency(),
                 skip_git_tag=True,
@@ -342,7 +346,7 @@ class Tests:
             unprefixed_repo = self._git_repository()
             helm_ci = self._helm_ci(unprefixed_repo, helm_container_user_id="12345", git_container_user_id="12346")
             published_unprefixed = await helm_ci.publish_chart(
-                oci_url=oci_url,
+                target_oci_url=oci_url,
                 chart_source=self._fixture_chart(),
                 insecure=True,
                 registry_service=registry,
@@ -353,7 +357,7 @@ class Tests:
             skipped_unprefixed = await self._helm_ci(
                 tagged_unprefixed_repo, helm_container_user_id="12345", git_container_user_id="12346"
             ).publish_chart(
-                oci_url=oci_url,
+                target_oci_url=oci_url,
                 git_tag_prefix="",
                 chart_source=self._chart_with_unreachable_dependency(),
                 insecure=True,
@@ -366,7 +370,7 @@ class Tests:
             published_prefixed = await self._helm_ci(
                 prefixed_repo, helm_container_user_id="12345", git_container_user_id="12346"
             ).publish_chart(
-                oci_url=prefixed_oci_url,
+                target_oci_url=prefixed_oci_url,
                 git_tag_prefix="charts/ns-configurator",
                 chart_source=self._fixture_chart(),
                 insecure=True,
@@ -378,7 +382,7 @@ class Tests:
             skipped_prefixed = await self._helm_ci(
                 tagged_prefixed_repo, helm_container_user_id="12345", git_container_user_id="12346"
             ).publish_chart(
-                oci_url=prefixed_oci_url,
+                target_oci_url=prefixed_oci_url,
                 git_tag_prefix="charts/ns-configurator",
                 chart_source=self._chart_with_unreachable_dependency(),
                 insecure=True,
@@ -422,7 +426,7 @@ class Tests:
 
             error = await self._failure_output(
                 self._helm_ci(repository).publish_chart(
-                    oci_url=oci_url,
+                    target_oci_url=oci_url,
                     git_tag_prefix="charts/ns-configurator",
                     chart_source=self._fixture_chart(),
                     insecure=True,
@@ -432,7 +436,7 @@ class Tests:
             )
             # Confirm the conflicting call did not push the chart to OCI.
             after = await self._helm_ci(self._fixture_chart()).publish_chart(
-                oci_url=oci_url,
+                target_oci_url=oci_url,
                 skip_git_tag=True,
                 insecure=True,
                 registry_service=registry,
@@ -458,7 +462,7 @@ class Tests:
         try:
             tagged_repo = self._git_repository(remote_tag="charts/ns-configurator/v1.0.0")
             pushed_with_existing_tag = await self._helm_ci(tagged_repo).publish_chart(
-                oci_url=oci_url,
+                target_oci_url=oci_url,
                 git_tag_prefix="charts/ns-configurator",
                 chart_source=self._fixture_chart(),
                 insecure=True,
@@ -468,7 +472,7 @@ class Tests:
 
             untagged_repo = self._git_repository()
             reused_existing_chart = await self._helm_ci(untagged_repo).publish_chart(
-                oci_url=oci_url,
+                target_oci_url=oci_url,
                 chart_source=self._chart_with_unreachable_dependency(),
                 insecure=True,
                 registry_service=registry,
@@ -495,7 +499,7 @@ class Tests:
             repository = self._git_repository(reject_push=True)
             error = await self._failure_output(
                 self._helm_ci(repository).publish_chart(
-                    oci_url=oci_url,
+                    target_oci_url=oci_url,
                     git_tag_prefix="charts/ns-configurator",
                     chart_source=self._fixture_chart(),
                     insecure=True,
@@ -505,7 +509,7 @@ class Tests:
             )
             # Confirm the chart was already pushed to OCI before the tag failure.
             skipped = await self._helm_ci(self._fixture_chart()).publish_chart(
-                oci_url=oci_url,
+                target_oci_url=oci_url,
                 skip_git_tag=True,
                 insecure=True,
                 registry_service=registry,
@@ -523,6 +527,98 @@ class Tests:
             )
         finally:
             await registry.stop()
+
+    @function
+    async def repackages_base_chart(self) -> None:
+        """Verify and publish an overlay chart repackaged onto a base OCI chart."""
+        registry, oci_url = await self._oci_registry()
+        base_chart_oci_url = f"{oci_url}/base-universal:3.2.5"
+        target_oci_url = f"{oci_url}/published"
+        overlay = self._helm_ci(self._test_chart("repackage-overlay"))
+        try:
+            await self._helm_ci(self._test_chart("repackage-base")).publish_chart(
+                target_oci_url=oci_url,
+                skip_git_tag=True,
+                insecure=True,
+                registry_service=registry,
+                with_dependency_update=False,
+            )
+            verified = await overlay.verify_chart(
+                base_chart_oci_url=f"oci://{base_chart_oci_url}", insecure=True, registry_service=registry
+            )
+            # Publish twice, with and without the oci:// prefix; the second call finds the published chart.
+            published, skipped = [
+                await overlay.publish_chart(
+                    target_oci_url=url,
+                    base_chart_oci_url=base_chart_oci_url,
+                    skip_git_tag=True,
+                    insecure=True,
+                    registry_service=registry,
+                )
+                for url in (f"oci://{target_oci_url}", target_oci_url)
+            ]
+            pulled = (
+                scenario(dag.directory(), registry)
+                .updatecli_container()
+                .with_exec(
+                    ["helm", "pull", f"oci://{target_oci_url}/kelm-overlay", "--version", "0.3.0"]
+                    + ["--untar", "--untardir", "/tmp/pulled", "--plain-http"]
+                )
+                .directory("/tmp/pulled/kelm-overlay")
+            )
+            chart = yaml.safe_load(await pulled.file("Chart.yaml").contents())
+            values = yaml.safe_load(await pulled.file("values.yaml").contents())
+            dashboard = await pulled.file("dashboards/kelm.json").contents()
+        finally:
+            await registry.stop()
+
+        test_case = TestCase()
+        for expected in (
+            "chart: kelm-overlay-0.3.0",
+            'appVersion: "0.3.0"',
+            "keep: base-val",
+            "override: overlay-new",
+            "overlay-dashboard",
+            "subdep-enabled: sub-from-overlay",
+        ):
+            test_case.assertIn(expected, verified)
+        test_case.assertEqual("published: kelm-overlay-0.3.0.tgz", published)
+        test_case.assertEqual(
+            f"skipped: chart already published\nchart: oci://{target_oci_url}/kelm-overlay:0.3.0", skipped
+        )
+        # Overlay metadata replaces the base metadata; base-only icon and maintainers are dropped.
+        dependencies = chart.pop("dependencies")
+        overlay_chart = yaml.safe_load(await self._test_chart("repackage-overlay").file("Chart.yaml").contents())
+        test_case.assertEqual(overlay_chart, chart)
+        test_case.assertEqual([("subdep", "subdep.enabled")], [(dep["name"], dep["condition"]) for dep in dependencies])
+        test_case.assertEqual(
+            {
+                "nested": {"keep": "base-val", "override": "overlay-new", "removeMe": None},
+                "subdep": {"enabled": True, "label": "sub-from-overlay"},
+            },
+            values,
+        )
+        test_case.assertIn("overlay-dashboard", dashboard)
+
+    @function
+    async def repackage_rejects_invalid_urls(self) -> None:
+        """Reject base chart references without an explicit version and an empty target OCI URL."""
+        helm_ci = self._helm_ci(self._test_chart("repackage-overlay"))
+        test_case = TestCase()
+        for invalid_base in (
+            "registry.nixys.io/nuc/nxs-universal-chart",
+            "oci://registry:5000/nuc/base",
+            "registry.nixys.io/nuc/nxs-universal-chart:",
+            "   ",
+        ):
+            test_case.assertIn(
+                "base_chart_oci_url:",
+                await self._failure_output(helm_ci.verify_chart(base_chart_oci_url=invalid_base)),
+            )
+        test_case.assertIn(
+            "target_oci_url: must not be empty",
+            await self._failure_output(helm_ci.publish_chart(target_oci_url="oci://", skip_git_tag=True)),
+        )
 
     @function
     async def gets_oci_registry_host(self) -> None:
@@ -571,7 +667,11 @@ class Tests:
 
     def _fixture_chart(self) -> Directory:
         """Return the fixture chart directory."""
-        return dag.current_module().source().directory("charts/ns-configurator")
+        return self._test_chart("ns-configurator")
+
+    def _test_chart(self, name: str) -> Directory:
+        """Return a chart directory from the test module charts/ tree."""
+        return dag.current_module().source().directory(f"charts/{name}")
 
     async def _oci_registry(self) -> tuple[Service, str]:
         """Start an ephemeral plain-HTTP OCI registry service and return (service, oci_url)."""

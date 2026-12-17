@@ -1,0 +1,8 @@
+nested:
+  keep: base-val
+  override: base-old
+  removeMe:
+    key: value
+subdep:
+  enabled: false
+  label: sub-from-base

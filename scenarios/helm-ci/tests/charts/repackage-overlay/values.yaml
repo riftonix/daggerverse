@@ -1,0 +1,6 @@
+nested:
+  override: overlay-new
+  removeMe: null
+subdep:
+  enabled: true
+  label: sub-from-overlay

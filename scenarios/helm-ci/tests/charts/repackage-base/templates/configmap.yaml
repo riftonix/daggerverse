@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-info
+data:
+  chart: {{ .Chart.Name }}-{{ .Chart.Version }}
+  appVersion: {{ .Chart.AppVersion | quote }}
+  keep: {{ .Values.nested.keep }}
+  override: {{ .Values.nested.override }}
+  dashboard: {{ .Files.Get "dashboards/kelm.json" | quote }}
