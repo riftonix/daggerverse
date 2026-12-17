@@ -22,10 +22,10 @@
   - full idempotent skip when both tag on `HEAD` and OCI chart exist;
   - tag push failure after successful OCI push reporting both the published chart and Git diagnostic.
 - [x] 2.5 Update `scenarios/helm-ci/README.md` and `docs/how-to/run-helm-checks-through-helm-ci.md` to document optional `git_tag_prefix`, `--skip-git-tag`, composite Go+Helm release usage, and the unified existing-tag semantics.
-- [ ] 2.6 Run `make tests scenario helm-ci` and repository linters/checks.
+- [x] 2.6 Run `make tests scenario helm-ci` and repository linters/checks.
 
 ## 3. Release Coordination
 
-- [ ] 3.1 Release `modules/git/v1.1.0` after `modules/git` changes merge.
-- [ ] 3.2 Coordinate `riftonix/helm-shared` `publish.yaml` narrowing to `Chart.yaml`, then release `scenarios/helm-ci/v1.5.0`.
-- [ ] 3.3 Archive this OpenSpec change into `openspec/specs/git-module/spec.md` and `openspec/specs/helm-ci-scenario/spec.md`.
+- [x] 3.1 Release `modules/git/v1.1.0` after `modules/git` changes merge.
+- [x] 3.2 Coordinate `riftonix/helm-shared` `publish.yaml` narrowing to `Chart.yaml`, then release `scenarios/helm-ci/v1.5.0`.
+- [x] 3.3 Archive this OpenSpec change into `openspec/specs/git-module/spec.md` and `openspec/specs/helm-ci-scenario/spec.md`.
