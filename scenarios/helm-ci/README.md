@@ -13,8 +13,9 @@ For task-oriented Helm CI usage, see
 ## Features
 
 - Helm chart lint + template
+- Optional OCI base-chart repackaging (`--base-chart-oci-url`) for overlay charts
 - Helm unittest execution for selected suite files
-- Helm chart publish to OCI
+- Helm chart publish to OCI (`--target-oci-url`)
 - Run checks only for changed directories through the Git module
 - Verify changed charts from charts/libs directories
 - Synchronize forked charts from upstream OCI packages through the `updatecli`
@@ -60,6 +61,18 @@ Custom patterns replace the defaults. An explicit empty list skips Helm
 unittest. Other YAML files, such as `tests/e2e/kind.yaml`, do not enable the
 unittest step.
 
+Verify an overlay chart repackaged onto a base OCI chart:
+
+```bash
+dagger -m ./scenarios/helm-ci call \
+  --source=deploy/helm \
+  verify-chart \
+  --base-chart-oci-url=registry.nixys.io/nuc/nxs-universal-chart:3.2.5
+```
+
+See [Run Helm checks through Helm CI](../../docs/how-to/run-helm-checks-through-helm-ci.md#verify-one-chart)
+for `--base-chart-oci-url` merge rules and dependency handling.
+
 Publish one chart and push its Git release tag in the same call:
 
 ```bash
@@ -70,7 +83,7 @@ dagger -m ./scenarios/helm-ci call \
   publish-chart \
   --chart-source=libs/argocd \
   --git-tag-prefix=libs/argocd \
-  --oci-url=ghcr.io/riftonix/libs \
+  --target-oci-url=ghcr.io/riftonix/libs \
   --registry-address=ghcr.io \
   --with-dependency-update=false \
   --registry-login=rift0nix \
@@ -91,7 +104,8 @@ owns the shared `v<version>` Git tag, pass `--skip-git-tag=true`:
 dagger -m ./scenarios/helm-ci call \
   --source=charts/kelm \
   publish-chart \
-  --oci-url=ghcr.io/riftonix/charts \
+  --target-oci-url=ghcr.io/riftonix/charts \
+  --base-chart-oci-url=registry.nixys.io/nuc/nxs-universal-chart:3.2.5 \
   --skip-git-tag=true \
   --registry-login=rift0nix \
   --registry-password=env://GITHUB_TOKEN
@@ -108,11 +122,11 @@ authenticates release tag fetch and push operations when `--skip-git-tag=false`.
 One token can serve both purposes when it has package write and repository
 contents write permissions.
 
-`oci-url` is the complete Helm push destination without `oci://` or the chart
-name. `registry-address` is optional and defaults to the host and port extracted
-from `oci-url`; set it explicitly when the registry login endpoint differs.
-Pass `--registry-service` to bind a local OCI registry service for local
-publication or tests.
+`target-oci-url` is the complete Helm push destination (with or without
+`oci://`) without the chart name. `registry-address` is optional and defaults to
+the host and port extracted from `target-oci-url`; set it explicitly when the
+registry login endpoint differs. Pass `--registry-service` to bind a local OCI
+registry service for local publication or tests.
 
 Release-tag and OCI semantics (aligned with `scenarios/go-ci`) when
 `--skip-git-tag=false`:

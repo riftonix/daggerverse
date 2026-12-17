@@ -20,12 +20,12 @@ The `scenarios/helm-ci` scenario SHALL verify a Helm chart directory supplied ex
 - **THEN** the scenario SHALL pass those inputs to the Helm template operation
 
 ### Requirement: Helm CI scenario publishes one chart
-The `scenarios/helm-ci` scenario SHALL publish a Helm chart supplied through `chart_source` (or scenario-level `source` by default) to an OCI registry using explicit destination and optional version inputs. Release tag ownership and OCI idempotency SHALL follow the same commit-consistency rules as `scenarios/go-ci`.
+The `scenarios/helm-ci` scenario SHALL publish a Helm chart supplied through `chart_source` (or scenario-level `source` by default) to an OCI registry using `target_oci_url` (normalizing an optional `oci://` prefix) and optional version inputs. Release tag ownership and OCI idempotency SHALL follow the same commit-consistency rules as `scenarios/go-ci`.
 
 #### Scenario: Publish one chart
-- **WHEN** a caller provides a chart directory and invokes `publish-chart` with an OCI registry URL and omits `git_tag_prefix` or passes `""` (with `skip_git_tag=false`)
+- **WHEN** a caller provides a chart directory and invokes `publish-chart` with `target_oci_url` and omits `git_tag_prefix` or passes `""` (with `skip_git_tag=false`)
 - **THEN** the scenario SHALL derive the release tag `v<version>`
-- **AND** it SHALL package and push the chart to `oci://<oci_url>/<chart_name>:<version>` through the Helm module
+- **AND** it SHALL package and push the chart to `oci://<target_oci_url>/<chart_name>:<version>` through the Helm module
 - **AND** it SHALL create and push `v<version>` to `git_remote` and verify the remote tag points to `HEAD`
 - **AND** publication failures SHALL fail the scenario function call
 
@@ -78,6 +78,21 @@ The `scenarios/helm-ci` scenario SHALL publish a Helm chart supplied through `ch
 - **WHEN** a caller provides registry username and password inputs
 - **THEN** the scenario SHALL authenticate through the Helm module before checking `is_already_published`, before running dependency updates, and before pushing
 - **AND** the scenario SHALL NOT expose registry secrets in returned output
+
+### Requirement: Helm CI scenario repackages overlay charts onto a base OCI chart
+Both `verify-chart` and `publish-chart` SHALL accept an optional `base_chart_oci_url` input (default empty) to repackage an overlay chart onto a base OCI Helm chart before verification or publication.
+
+#### Scenario: Repackage overlay chart for verification or publication
+- **WHEN** a caller invokes `verify-chart` or `publish-chart` with `base_chart_oci_url` specifying `[oci://]<registry>/<repository>:<version>`
+- **THEN** the scenario SHALL pull and untar the base chart at the specified version (using `insecure` and `registry_service` when supplied)
+- **AND** it SHALL merge `Chart.yaml` by preserving base `dependencies` and replacing `apiVersion`, `name`, `description`, `type`, `version`, `appVersion`, `home`, `icon`, `sources`, `keywords`, `maintainers`, and `annotations` from the overlay, dropping any of those fields omitted by the overlay
+- **AND** it SHALL deep-merge `values.yaml` with overlay values taking precedence on conflicts
+- **AND** it SHALL copy remaining overlay files over the base chart directory
+- **AND** it SHALL skip `helm dependency update` and run the standard verification or publication pipeline on the merged chart
+
+#### Scenario: Reject invalid base chart OCI reference or overlay dependencies
+- **WHEN** a caller supplies a `base_chart_oci_url` without an explicit `<registry>/<repository>:<version>` tag, or an overlay `Chart.yaml` declaring `dependencies`
+- **THEN** the scenario SHALL fail before verification or publication with a validation error
 
 ### Requirement: Helm CI scenario supports per-chart matrix validation
 The `scenarios/helm-ci` scenario SHALL verify one chart directory per invocation so provider workflows can isolate changed charts in separate matrix jobs.

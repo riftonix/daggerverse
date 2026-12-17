@@ -42,6 +42,24 @@ An explicit empty list selects no suites and skips Helm unittest. If no files
 match the effective patterns, verification reports the unittest step as
 skipped.
 
+To verify an overlay chart repackaged onto a base OCI chart, pass
+`--base-chart-oci-url` with an explicit version tag (with or without `oci://`):
+
+```bash
+dagger -m ./scenarios/helm-ci call \
+  --source=deploy/helm \
+  verify-chart \
+  --base-chart-oci-url=registry.nixys.io/nuc/nxs-universal-chart:3.2.5
+```
+
+Helm CI pulls the base chart, replaces `Chart.yaml` identity/metadata fields
+from the overlay (preserving base `dependencies` and dropping any of those
+fields absent from the overlay), deep-merges `values.yaml`, copies remaining
+overlay files, and then runs lint, template, and unittest on the merged chart.
+Because the pulled base chart already bundles its subcharts under `charts/`,
+Helm CI skips `helm dependency update` (including `--with-dependency-update` on
+`publish-chart`) when `--base-chart-oci-url` is set.
+
 ## Verify Changed Chart Components
 
 Use the Git module to discover changed chart directories, then pass each directory to a separate `verify-chart` matrix job:
@@ -98,7 +116,7 @@ dagger -m ./scenarios/helm-ci call \
   publish-chart \
   --chart-source=libs/argocd \
   --git-tag-prefix=libs/argocd \
-  --oci-url=ghcr.io/riftonix/libs \
+  --target-oci-url=ghcr.io/riftonix/libs \
   --registry-address=ghcr.io \
   --with-dependency-update=false \
   --registry-login=rift0nix \
@@ -115,7 +133,7 @@ dagger -m ./scenarios/helm-ci call \
   --source=. \
   publish-chart \
   --chart-source=charts/app \
-  --oci-url=ghcr.io/riftonix/charts \
+  --target-oci-url=ghcr.io/riftonix/charts \
   --registry-login=rift0nix \
   --registry-password=env://GITHUB_TOKEN \
   --git-token=env://GITHUB_TOKEN
@@ -132,7 +150,8 @@ GITHUB_TOKEN="$(gh auth token)" \
 dagger -m ./scenarios/helm-ci call \
   --source=charts/kelm \
   publish-chart \
-  --oci-url=ghcr.io/riftonix/charts \
+  --target-oci-url=ghcr.io/riftonix/charts \
+  --base-chart-oci-url=registry.nixys.io/nuc/nxs-universal-chart:3.2.5 \
   --skip-git-tag=true \
   --registry-login=rift0nix \
   --registry-password=env://GITHUB_TOKEN
@@ -151,10 +170,10 @@ and before pushing. Supply both registry fields together. `git-token` is used
 only when `--skip-git-tag=false`. The same GitHub token can be used for both
 secrets if it has package write and repository contents write permissions.
 
-`oci-url` specifies the complete destination without `oci://` or the chart name.
-`registry-address` is optional; when omitted, Helm CI uses the host and optional
-port from `oci-url` for registry login. Supply `--registry-service` when
-publishing to an ephemeral local OCI registry service.
+`target-oci-url` specifies the complete destination (with or without `oci://`)
+without the chart name. `registry-address` is optional; when omitted, Helm CI
+uses the host and optional port from `target-oci-url` for registry login. Supply
+`--registry-service` when publishing to an ephemeral local OCI registry service.
 
 When `--skip-git-tag=false`, `publish-chart` enforces the same commit-consistency
 and partial-release recovery semantics as `scenarios/go-ci`:

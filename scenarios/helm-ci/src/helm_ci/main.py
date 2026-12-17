@@ -8,6 +8,7 @@ import dagger
 from dagger import DefaultPath, Doc, dag, function, object_type
 
 from .chart_sync_manifest import HELPER_DIRECTORY, HELPER_PATH, render_manifest
+from .repackage import merge_chart_yaml, merge_values_yaml, parse_base_chart_oci_url
 
 DEFAULT_HELM_IMAGE_REGISTRY = "docker.io"
 DEFAULT_HELM_IMAGE_REPOSITORY = "alpine/helm"
@@ -188,6 +189,35 @@ class HelmCi:
             )
         return git
 
+    async def _repackage_chart(
+        self,
+        overlay: dagger.Directory,
+        base_chart_oci_url: str,
+        insecure: bool | None,
+        registry_service: dagger.Service | None,
+    ) -> dagger.Directory:
+        """Pull the base OCI chart and merge the overlay Chart.yaml, values.yaml, and files onto it."""
+        ref, version = parse_base_chart_oci_url(base_chart_oci_url)
+        cmd = ["pull", f"oci://{ref}", "--version", version, "--untar", "--untardir", "/tmp/helm/base"]
+        if insecure:
+            cmd.append("--plain-http")
+        container = self._helm(source=dag.directory()).container()
+        if registry_service is not None:
+            container = _with_registry_service(container, self.get_oci_registry_host(oci_url=ref), registry_service)
+        pulled = container.with_exec(cmd, use_entrypoint=True).directory("/tmp/helm/base")
+        base = pulled.directory((await pulled.entries())[0])
+        chart_yaml = merge_chart_yaml(
+            await base.file("Chart.yaml").contents(), await overlay.file("Chart.yaml").contents()
+        )
+        values_yaml = merge_values_yaml(
+            await _optional_contents(base, "values.yaml"), await _optional_contents(overlay, "values.yaml")
+        )
+        return (
+            base.with_directory(".", overlay)
+            .with_new_file("Chart.yaml", chart_yaml)
+            .with_new_file("values.yaml", values_yaml)
+        )
+
     @function
     async def verify_chart(
         self,
@@ -201,13 +231,29 @@ class HelmCi:
             list[str] | None,
             Doc("Optional Helm unittest suite file glob patterns"),
         ] = None,
+        base_chart_oci_url: Annotated[
+            str,
+            Doc("Optional base OCI chart reference with explicit tag (<ref>:<version>) for overlay repackaging"),
+        ] = "",
+        insecure: Annotated[bool | None, Doc("Allow plain HTTP OCI pull for base_chart_oci_url")] = False,
+        registry_service: Annotated[
+            dagger.Service | None,
+            Doc("Optional OCI registry service for local base chart pulls"),
+        ] = None,
     ) -> str:
         """Verify the Helm chart supplied as the scenario source."""
         chart_source = chart_source or self.source
         if not await chart_source.glob("Chart.yaml"):
             raise ValueError("source: not a Helm chart")
 
-        chart = self._helm(source=chart_source).with_dependency_update()
+        # A repackaged chart already vendors the base chart dependencies under charts/.
+        dependency_update = not base_chart_oci_url
+        if base_chart_oci_url:
+            chart_source = await self._repackage_chart(chart_source, base_chart_oci_url, insecure, registry_service)
+
+        chart = self._helm(source=chart_source)
+        if dependency_update:
+            chart = chart.with_dependency_update()
         metadata = json.loads(await chart.get_chart_metadata_json())
         if not metadata.get("name") or not metadata.get("version"):
             return "skipped (missing name/version in Chart.yaml)"
@@ -223,7 +269,9 @@ class HelmCi:
 
         unittest = self._helm_unittest(source=chart_source)
         if await unittest.has_suites(suite_files=unittest_suite_files):
-            unittest_stdout = await unittest.with_dependency_update().test(suite_files=unittest_suite_files)
+            if dependency_update:
+                unittest = unittest.with_dependency_update()
+            unittest_stdout = await unittest.test(suite_files=unittest_suite_files)
             steps.append(f"unittest:\n{unittest_stdout}")
         else:
             steps.append("unittest: skipped (no suite files matched configured patterns)")
@@ -265,7 +313,7 @@ class HelmCi:
     @function(cache="never")
     async def publish_chart(
         self,
-        oci_url: Annotated[str, Doc("OCI destination URL without the chart name")],
+        target_oci_url: Annotated[str, Doc("OCI destination URL without the chart name")],
         git_tag_prefix: Annotated[
             str | None, Doc("Optional Git release tag prefix for the chart; ignored when skip_git_tag is true")
         ] = None,
@@ -284,22 +332,26 @@ class HelmCi:
         registry_password: Annotated[dagger.Secret | None, Doc("Registry password used to publish the chart")] = None,
         registry_address: Annotated[
             str | None,
-            Doc("Optional registry login address; defaults to the host from the OCI URL"),
+            Doc("Optional registry login address; defaults to the host from the target OCI URL"),
         ] = None,
-        insecure: Annotated[bool | None, Doc("Allow plain http pushes")] = False,
+        insecure: Annotated[bool | None, Doc("Use plain HTTP for chart push and base chart pull")] = False,
         git_host: Annotated[str, Doc("HTTPS Git host used for release tag authentication")] = "github.com",
         git_username: Annotated[str, Doc("HTTPS Git username used for release tag authentication")] = "x-access-token",
         git_remote: Annotated[str, Doc("Git remote that receives the release tag")] = "origin",
         skip_git_tag: Annotated[bool, Doc("Skip Git release tag checks and tag push")] = False,
         registry_service: Annotated[
-            dagger.Service | None, Doc("Optional OCI registry service for local publication")
+            dagger.Service | None, Doc("Optional OCI registry service for local publication and base chart pulls")
         ] = None,
+        base_chart_oci_url: Annotated[
+            str,
+            Doc("Optional base OCI chart reference with explicit tag (<ref>:<version>) for overlay repackaging"),
+        ] = "",
     ) -> str:
         """Publish one Helm chart to OCI and optionally manage its Git release tag."""
         chart_source = chart_source or self.source
-        normalized_oci_url = oci_url.removeprefix("oci://").strip("/")
+        normalized_oci_url = target_oci_url.strip().removeprefix("oci://").strip("/")
         if not normalized_oci_url:
-            raise ValueError("oci_url: must not be empty")
+            raise ValueError("target_oci_url: must not be empty")
         if bool(registry_login) != bool(registry_password):
             raise ValueError("registry_login and registry_password must be supplied together")
         if not skip_git_tag:
@@ -308,6 +360,9 @@ class HelmCi:
             _normalize_git_tag_prefix(git_tag_prefix)
         if not await chart_source.glob("Chart.yaml"):
             raise ValueError("chart_source: not a Helm chart (missing Chart.yaml)")
+        if base_chart_oci_url:
+            chart_source = await self._repackage_chart(chart_source, base_chart_oci_url, insecure, registry_service)
+            with_dependency_update = False
 
         metadata = json.loads(await self._helm(source=chart_source).get_chart_metadata_json())
         chart_name = str(metadata.get("name", "")).strip()
@@ -341,25 +396,17 @@ class HelmCi:
             if tag_exists:
                 _check_tag_commit(tag_ref, (await git.ensure_ref(ref=f"{tag_ref}^{{commit}}")).strip(), commit)
 
+        registry_host = self.get_oci_registry_host(oci_url=normalized_oci_url)
         chart = self._helm(source=chart_source)
         chart_container = chart.container().with_env_variable("DAGGER_OCI_LOOKUP_ID", uuid4().hex)
         if registry_service is not None:
-            registry_host = self.get_oci_registry_host(oci_url=normalized_oci_url)
-            registry_hostname = _registry_hostname(registry_host)
-            no_proxy = ",".join(dict.fromkeys([registry_hostname, registry_host]))
-            for proxy_var in _PROXY_VARIABLES:
-                chart_container = chart_container.with_env_variable(proxy_var, "")
-            chart_container = (
-                chart_container.with_service_binding(registry_hostname, registry_service)
-                .with_env_variable("NO_PROXY", no_proxy)
-                .with_env_variable("no_proxy", no_proxy)
-            )
+            chart_container = _with_registry_service(chart_container, registry_host, registry_service)
         chart = chart.with_container(container=chart_container)
         if registry_login and registry_password:
             chart = chart.with_registry_login(
                 username=registry_login,
                 password=registry_password,
-                address=registry_address or self.get_oci_registry_host(oci_url=normalized_oci_url),
+                address=registry_address or registry_host,
             )
 
         already_published = await chart.is_already_published(
@@ -588,6 +635,25 @@ def _validate_git_tag(git_tag: str) -> None:
 def _registry_hostname(registry_host: str) -> str:
     hostname = urlsplit(f"//{registry_host}").hostname
     return hostname or registry_host.split(":", 1)[0]
+
+
+def _with_registry_service(
+    container: dagger.Container, registry_host: str, registry_service: dagger.Service
+) -> dagger.Container:
+    """Bind a local OCI registry service and bypass proxies for its host."""
+    registry_hostname = _registry_hostname(registry_host)
+    no_proxy = ",".join(dict.fromkeys([registry_hostname, registry_host]))
+    for proxy_var in _PROXY_VARIABLES:
+        container = container.with_env_variable(proxy_var, "")
+    return (
+        container.with_service_binding(registry_hostname, registry_service)
+        .with_env_variable("NO_PROXY", no_proxy)
+        .with_env_variable("no_proxy", no_proxy)
+    )
+
+
+async def _optional_contents(directory: dagger.Directory, path: str) -> str:
+    return await directory.file(path).contents() if await directory.glob(path) else ""
 
 
 def _check_tag_commit(ref: str, actual: str | None, expected: str) -> None:

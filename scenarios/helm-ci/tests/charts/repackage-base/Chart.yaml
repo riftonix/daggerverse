@@ -1,0 +1,20 @@
+apiVersion: v2
+name: base-universal
+version: 3.2.5
+appVersion: 1.0.0
+type: application
+description: Base universal chart
+home: https://base.example.com
+icon: https://base.example.com/icon.png
+sources:
+  - https://base.example.com/repo
+keywords:
+  - base-only
+maintainers:
+  - name: Base Maintainer
+annotations:
+  artifacthub.io/changes: base-only
+dependencies:
+  - name: subdep
+    version: 0.1.0
+    condition: subdep.enabled
