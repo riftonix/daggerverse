@@ -5,7 +5,7 @@ The Git module exposes provider-neutral Git primitives for CI workflows. Callers
 ## Module Path
 
 ```bash
-dagger -m ./modules/git call <function> --source=.
+dagger api call -m ./modules/git <function> --source=.
 ```
 
 Defaults:
@@ -38,7 +38,7 @@ are unchanged.
 Chain `with_*` functions before follow-up calls that need the updated Git state:
 
 ```bash
-dagger -m ./modules/git call \
+dagger api call -m ./modules/git \
   with-fetched-tags --source=. --remote=origin \
   get-tags
 ```
@@ -54,7 +54,7 @@ dagger -m ./modules/git call \
 Example:
 
 ```bash
-dagger -m ./modules/git call get-changed-dirs \
+dagger api call -m ./modules/git get-changed-dirs \
   --source=. \
   --base-ref=origin/main \
   --head-ref=HEAD \
@@ -66,7 +66,7 @@ dagger -m ./modules/git call get-changed-dirs \
 Use merge-base helpers for pull request checks. They ignore unrelated drift on the base branch and return the changes introduced by the head ref:
 
 ```bash
-dagger -m ./modules/git call get-changed-files-since-merge-base \
+dagger api call -m ./modules/git get-changed-files-since-merge-base \
   --source=. \
   --base-ref=origin/main \
   --head-ref=HEAD
@@ -75,7 +75,7 @@ dagger -m ./modules/git call get-changed-files-since-merge-base \
 Scope the same check to a path when only part of the repository should gate a job:
 
 ```bash
-dagger -m ./modules/git call has-changes \
+dagger api call -m ./modules/git has-changes \
   --source=. \
   --base-ref=origin/main \
   --head-ref=HEAD \
@@ -85,7 +85,7 @@ dagger -m ./modules/git call has-changes \
 For shallow CI checkouts, fetch the refs needed by the diff before computing changes:
 
 ```bash
-dagger -m ./modules/git call \
+dagger api call -m ./modules/git \
   with-fetched-refs --source=. --remote=origin \
     --refspecs=refs/heads/main:refs/remotes/origin/main \
   get-changed-files-since-merge-base --base-ref=origin/main --head-ref=HEAD
@@ -99,7 +99,7 @@ dagger -m ./modules/git call \
 Monorepo example:
 
 ```bash
-dagger -m ./modules/git call get-changed-components \
+dagger api call -m ./modules/git get-changed-components \
   --source=. \
   --base-ref=origin/main \
   --head-ref=HEAD \
@@ -111,7 +111,7 @@ dagger -m ./modules/git call get-changed-components \
 Filter changed components by component-relative file paths or POSIX glob patterns (`*` matches within a single path segment; `**` matches across directories):
 
 ```bash
-dagger -m ./modules/git call get-changed-components \
+dagger api call -m ./modules/git get-changed-components \
   --source=. \
   --base-ref=origin/main \
   --head-ref=HEAD \
@@ -129,7 +129,7 @@ dagger -m ./modules/git call get-changed-components \
 Single-component repository example:
 
 ```bash
-dagger -m ./modules/git call get-changed-components \
+dagger api call -m ./modules/git get-changed-components \
   --source=. \
   --base-ref=origin/main \
   --head-ref=HEAD \
@@ -152,7 +152,7 @@ Use changed components to build a CI matrix outside the Git module. The module r
 Create and push a release tag:
 
 ```bash
-dagger -m ./modules/git call \
+dagger api call -m ./modules/git \
   create-tag --source=. --tag=v1.2.3 --message="Release v1.2.3" \
   push-tag --tag=v1.2.3 --remote=origin
 ```
@@ -160,7 +160,7 @@ dagger -m ./modules/git call \
 Idempotently create and push a lightweight release tag when it is missing:
 
 ```bash
-dagger -m ./modules/git call ensure-pushed-tag \
+dagger api call -m ./modules/git ensure-pushed-tag \
   --source=. \
   --tag=v1.2.3 \
   --remote=origin
@@ -175,7 +175,7 @@ without pushing when the tag already exists, otherwise it creates the tag on
 Fetch tags before release checks in shallow or minimal CI clones:
 
 ```bash
-dagger -m ./modules/git call \
+dagger api call -m ./modules/git \
   with-fetched-tags --source=. --remote=origin \
   get-latest-tag --pattern='v*'
 ```
@@ -183,7 +183,7 @@ dagger -m ./modules/git call \
 Check whether the current commit already has a release tag:
 
 ```bash
-dagger -m ./modules/git call get-tags-pointing-at \
+dagger api call -m ./modules/git get-tags-pointing-at \
   --source=. \
   --ref=HEAD
 ```
@@ -202,9 +202,9 @@ dagger -m ./modules/git call get-tags-pointing-at \
 Use metadata helpers for CI labels, cache keys, release names, and guard checks:
 
 ```bash
-dagger -m ./modules/git call get-short-commit-sha --source=. --length=12
-dagger -m ./modules/git call get-default-branch --source=. --remote=origin
-dagger -m ./modules/git call has-clean-worktree --source=.
+dagger api call -m ./modules/git get-short-commit-sha --source=. --length=12
+dagger api call -m ./modules/git get-default-branch --source=. --remote=origin
+dagger api call -m ./modules/git has-clean-worktree --source=.
 ```
 
 ## Files At Ref
@@ -215,7 +215,7 @@ dagger -m ./modules/git call has-clean-worktree --source=.
 Example:
 
 ```bash
-dagger -m ./modules/git call get-file-contents-at-ref \
+dagger api call -m ./modules/git get-file-contents-at-ref \
   --source=. \
   --ref=origin/main \
   --path=README.md

@@ -13,7 +13,7 @@ To pull upstream releases into forked charts, see
 ## Verify One Chart
 
 ```bash
-dagger -m ./scenarios/helm-ci call \
+dagger api call -m ./scenarios/helm-ci \
   --helm-image-tag=3.18.6 \
   --source=./modules/helm/tests/charts/ns-configurator \
   verify-chart
@@ -31,7 +31,7 @@ do not enable the unittest step.
 To replace the defaults, repeat `--unittest-suite-files` for each glob:
 
 ```bash
-dagger -m ./scenarios/helm-ci call \
+dagger api call -m ./scenarios/helm-ci \
   --source=charts/app \
   verify-chart \
   --unittest-suite-files='tests/units/*_test.yaml' \
@@ -46,7 +46,7 @@ To verify an overlay chart repackaged onto a base OCI chart, pass
 `--base-chart-oci-url` with an explicit version tag (with or without `oci://`):
 
 ```bash
-dagger -m ./scenarios/helm-ci call \
+dagger api call -m ./scenarios/helm-ci \
   --source=deploy/helm \
   verify-chart \
   --base-chart-oci-url=registry.nixys.io/nuc/nxs-universal-chart:3.2.5
@@ -65,7 +65,7 @@ Helm CI skips `helm dependency update` (including `--with-dependency-update` on
 Use the Git module to discover changed chart directories, then pass each directory to a separate `verify-chart` matrix job:
 
 ```bash
-dagger -m ./modules/git call --silent --json \
+dagger api call --silent --json -m ./modules/git \
   --source=. \
   get-changed-components \
   --base-ref=origin/master \
@@ -77,7 +77,7 @@ dagger -m ./modules/git call --silent --json \
 For each returned path, run:
 
 ```bash
-dagger -m ./scenarios/helm-ci call \
+dagger api call -m ./scenarios/helm-ci \
   --source=charts/app \
   verify-chart
 ```
@@ -87,7 +87,7 @@ so non-version edits (such as documentation or tests) do not trigger chart
 publication:
 
 ```bash
-dagger -m ./modules/git call --silent --json \
+dagger api call --silent --json -m ./modules/git \
   --source=. \
   get-changed-components \
   --base-ref=origin/master \
@@ -110,7 +110,7 @@ Publish a chart from a monorepo with a chart-scoped tag prefix
 
 ```bash
 GITHUB_TOKEN="$(gh auth token)" \
-dagger -m ./scenarios/helm-ci call \
+dagger api call -m ./scenarios/helm-ci \
   --helm-image-tag=3.18.6 \
   --source=. \
   publish-chart \
@@ -129,7 +129,7 @@ publish a single-chart repository under an unprefixed `v<version>` tag:
 
 ```bash
 GITHUB_TOKEN="$(gh auth token)" \
-dagger -m ./scenarios/helm-ci call \
+dagger api call -m ./scenarios/helm-ci \
   --source=. \
   publish-chart \
   --chart-source=charts/app \
@@ -147,7 +147,7 @@ and publish the chart in a dependent job with `--skip-git-tag=true`:
 
 ```bash
 GITHUB_TOKEN="$(gh auth token)" \
-dagger -m ./scenarios/helm-ci call \
+dagger api call -m ./scenarios/helm-ci \
   --source=charts/kelm \
   publish-chart \
   --target-oci-url=ghcr.io/riftonix/charts \

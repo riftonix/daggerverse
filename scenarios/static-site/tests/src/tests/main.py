@@ -59,7 +59,7 @@ class Tests:
         """Verify the npm-based Docsy fixture through the scenario API."""
         output = await self._static_site(self._fixture_site()).verify_site(
             site_base_url=SITE_BASE_URL,
-            engine="hugo",
+            site_engine="hugo",
         )
         TestCase().assertIn("Pages", output)
 
@@ -68,7 +68,7 @@ class Tests:
         """Render the npm-based Docsy fixture with a configured container user."""
         public_dir = await self._static_site(self._fixture_site(), hugo_container_user_id="12345").render_site(
             site_base_url=SITE_BASE_URL,
-            engine="hugo",
+            site_engine="hugo",
         )
         TestCase().assertGreater(len(await public_dir.file("index.html").contents()), 0)
 
@@ -131,7 +131,7 @@ class Tests:
             content_source_paths=["content"],
             content_target_paths=["content/docs/components/first"],
             content_contributors=["first"],
-        ).render_site(site_base_url=SITE_BASE_URL, engine="hugo")
+        ).render_site(site_base_url=SITE_BASE_URL, site_engine="hugo")
         page = await public_dir.file("docs/components/first/page/index.html").contents()
         TestCase().assertIn("First component page", page)
 
@@ -150,7 +150,7 @@ class Tests:
         try:
             await dag.static_site(source=dag.directory()).verify_site(
                 site_base_url=SITE_BASE_URL,
-                engine="zola",
+                site_engine="zola",
             )
         except BaseException as exc:
             message = str(exc)

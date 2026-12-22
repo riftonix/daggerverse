@@ -5,7 +5,7 @@ Reusable Dagger-native Docker and OCI image helpers for CI workflows. The module
 ## Quick Example
 
 ```bash
-dagger -m ./modules/docker call build \
+dagger api call -m ./modules/docker build \
   --source=. \
   --context-path=modules/docker/tests/fixtures/basic-image \
   container
@@ -14,7 +14,7 @@ dagger -m ./modules/docker call build \
 Build a Bake target and inspect its resolved image references:
 
 ```bash
-dagger -m ./modules/docker call build-from-bake \
+dagger api call -m ./modules/docker build-from-bake \
   --source=modules/docker/tests/fixtures/bake-image \
   image-refs
 ```
@@ -22,7 +22,7 @@ dagger -m ./modules/docker call build-from-bake \
 Resolve Bake metadata without building an image:
 
 ```bash
-dagger -m ./modules/docker call resolve-bake-target \
+dagger api call -m ./modules/docker resolve-bake-target \
   --source=modules/docker/tests/fixtures/bake-image \
   image-refs
 ```

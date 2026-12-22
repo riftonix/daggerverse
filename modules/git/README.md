@@ -5,7 +5,7 @@ Provider-neutral Git helpers for CI workflows. The module works with explicit re
 ## Quick Example
 
 ```bash
-dagger -m ./modules/git call get-changed-files \
+dagger api call -m ./modules/git get-changed-files \
   --source=. \
   --base-ref=origin/main \
   --head-ref=HEAD
@@ -14,7 +14,7 @@ dagger -m ./modules/git call get-changed-files \
 Ensure a release tag exists on a remote:
 
 ```bash
-dagger -m ./modules/git call ensure-pushed-tag \
+dagger api call -m ./modules/git ensure-pushed-tag \
   --source=. \
   --tag=v1.2.3
 ```
@@ -22,7 +22,7 @@ dagger -m ./modules/git call ensure-pushed-tag \
 Find components whose `Chart.yaml` changed between two refs:
 
 ```bash
-dagger -m ./modules/git call get-changed-components \
+dagger api call -m ./modules/git get-changed-components \
   --source=. \
   --base-ref=origin/main \
   --head-ref=HEAD \
@@ -38,7 +38,7 @@ UID `65532`. When upgrading from `modules/git/v1.0.4`, replace `--user-id` or
 `user_id` in direct module calls.
 
 Run `make tests module git` from the repository root. For mirrored images, run
-`dagger -m ./modules/git/tests call --image-registry=<mirror> all`. The test
+`dagger api call -m ./modules/git/tests --image-registry=<mirror> all`. The test
 module also accepts `--image-repository`, `--image-tag`, and `--container-user-id`.
 
 ## Documentation Path

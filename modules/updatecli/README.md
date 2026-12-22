@@ -43,7 +43,7 @@ output.
 Preview the local fixture:
 
 ```bash
-dagger -m ./modules/updatecli call \
+dagger api call -m ./modules/updatecli \
   --source=./modules/updatecli/tests/fixtures/source \
   diff --config=./modules/updatecli/tests/fixtures/manifests/local.yaml
 ```
@@ -51,7 +51,7 @@ dagger -m ./modules/updatecli call \
 Export updated files without modifying the input directory:
 
 ```bash
-dagger -m ./modules/updatecli call \
+dagger api call -m ./modules/updatecli \
   --source=./modules/updatecli/tests/fixtures/source \
   applied-source --config=./modules/updatecli/tests/fixtures/manifests/local.yaml \
   export --path=./updatecli-output
@@ -61,7 +61,7 @@ Pass a GitHub token to a manifest that declares a GitHub SCM and pull request
 action:
 
 ```bash
-dagger -m ./modules/updatecli call \
+dagger api call -m ./modules/updatecli \
   with-secret-variable --name=UPDATECLI_GITHUB_TOKEN --secret=env:GITHUB_TOKEN \
   apply --config=./updatecli.yaml
 ```

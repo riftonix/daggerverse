@@ -78,7 +78,7 @@ asyncio.run(main())
 Run a remote command (password auth):
 
 ```bash
-dagger -m ./modules/ssh call exec \
+dagger api call -m ./modules/ssh exec \
   --destination=example.com \
   --ssh-user=root \
   --ssh-port=22 \
@@ -89,7 +89,7 @@ dagger -m ./modules/ssh call exec \
 Add a private key:
 
 ```bash
-dagger -m ./modules/ssh call with-private-key --source=./id_rsa
+dagger api call -m ./modules/ssh with-private-key --source=./id_rsa
 ```
 
 Security notes:

@@ -30,7 +30,7 @@ skip execution.
 ## Example
 
 ```bash
-dagger -m ./modules/helm-unittest call \
+dagger api call -m ./modules/helm-unittest \
   --source=./charts/mychart \
   test
 ```
@@ -38,7 +38,7 @@ dagger -m ./modules/helm-unittest call \
 Run dependency update first when the chart declares dependencies:
 
 ```bash
-dagger -m ./modules/helm-unittest call \
+dagger api call -m ./modules/helm-unittest \
   --source=./charts/mychart \
   with-dependency-update \
   test
@@ -47,7 +47,7 @@ dagger -m ./modules/helm-unittest call \
 Select one or more suite patterns:
 
 ```bash
-dagger -m ./modules/helm-unittest call \
+dagger api call -m ./modules/helm-unittest \
   --source=./charts/mychart \
   test \
   --suite-files='tests/units/*_test.yaml' \

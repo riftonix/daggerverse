@@ -2,7 +2,7 @@
 
 Detect and build runnable application images with Cloud Native Buildpacks (CNB).
 The default builder is `docker.io/paketobuildpacks/builder-jammy-base`, pinned in
-[`src/buildpacks/main.py`](src/buildpacks/main.py). Use Dagger v0.21.11 or later
+[`src/buildpacks/main.py`](src/buildpacks/main.py). Use Dagger v1.0.0 or later
 and a builder compatible with the engine's platform and CNB Platform API `0.13`.
 
 ## Detect, build, and publish
@@ -10,11 +10,11 @@ and a builder compatible with the engine's platform and CNB Platform API `0.13`.
 Run these examples from the repository root using the Go fixture:
 
 ```bash
-dagger -m ./modules/buildpacks call \
+dagger api call -m ./modules/buildpacks \
   --source=./modules/buildpacks/tests/fixtures/app \
   detect
 
-dagger -m ./modules/buildpacks call \
+dagger api call -m ./modules/buildpacks \
   --source=./modules/buildpacks/tests/fixtures/app \
   build entrypoint
 ```
@@ -25,7 +25,7 @@ container, supply a full image reference and pass a token from the environment
 as a Dagger secret:
 
 ```bash
-dagger -m ./modules/buildpacks call \
+dagger api call -m ./modules/buildpacks \
   --source=./modules/buildpacks/tests/fixtures/app \
   build \
   with-registry-auth --address=ghcr.io --username="$GITHUB_ACTOR" --secret=env://GITHUB_TOKEN \

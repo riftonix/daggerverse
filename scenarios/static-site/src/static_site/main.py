@@ -64,10 +64,10 @@ class StaticSite:
     async def verify_site(
         self,
         site_base_url: Annotated[str, Doc("Base URL to render and validate the site with")],
-        engine: Annotated[str, Doc("Static-site engine to use")] = DEFAULT_ENGINE,
+        site_engine: Annotated[str, Doc("Static-site engine to use")] = DEFAULT_ENGINE,
     ) -> str:
         """Verify a static site with the selected engine."""
-        selected_engine = self._select_engine(engine)
+        selected_engine = self._select_engine(site_engine)
 
         if selected_engine == "hugo":
             return await self._hugo(await self._composed_source()).validate(
@@ -81,10 +81,10 @@ class StaticSite:
     async def render_site(
         self,
         site_base_url: Annotated[str, Doc("Base URL to render the site with")],
-        engine: Annotated[str, Doc("Static-site engine to use")] = DEFAULT_ENGINE,
+        site_engine: Annotated[str, Doc("Static-site engine to use")] = DEFAULT_ENGINE,
     ) -> dagger.Directory:
         """Render a static site with the selected engine."""
-        selected_engine = self._select_engine(engine)
+        selected_engine = self._select_engine(site_engine)
 
         if selected_engine == "hugo":
             return await self._hugo(await self._composed_source()).build(

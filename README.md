@@ -60,17 +60,17 @@ You need to install [dagger-ci](https://docs.dagger.io/getting-started/installat
 Example module call:
 
 ```bash
-dagger -m ./modules/helm call --source=./modules/helm/tests/charts/ns-configurator lint
+dagger api call -m ./modules/helm --source=./modules/helm/tests/charts/ns-configurator lint
 ```
 
 Example scenario call:
 
 ```bash
-dagger -m ./scenarios/static-site call \
+dagger api call -m ./scenarios/static-site \
   --source=./scenarios/static-site/tests/site \
   verify-site \
   --site-base-url=https://example.com/ \
-  --engine=hugo
+  --site-engine=hugo
 ```
 
 Run checks through the explicit component command form:

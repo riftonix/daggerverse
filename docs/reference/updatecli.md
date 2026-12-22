@@ -89,7 +89,7 @@ caller-supplied scripts.
 Pass tokens as `dagger.Secret`, never as plain variables or values files:
 
 ```bash
-dagger -m ./modules/updatecli call \
+dagger api call -m ./modules/updatecli \
   with-secret-variable --name=UPDATECLI_GITHUB_TOKEN --secret=env:GITHUB_TOKEN \
   apply --config=./updatecli.yaml
 ```
@@ -121,7 +121,7 @@ mixing them with the working tree or manifest.
 Preview a local target:
 
 ```bash
-dagger -m ./modules/updatecli call \
+dagger api call -m ./modules/updatecli \
   --source=./modules/updatecli/tests/fixtures/source \
   diff --config=./modules/updatecli/tests/fixtures/manifests/local.yaml
 ```
@@ -129,7 +129,7 @@ dagger -m ./modules/updatecli call \
 Render a templated manifest with values:
 
 ```bash
-dagger -m ./modules/updatecli call \
+dagger api call -m ./modules/updatecli \
   manifest-show \
   --config=./modules/updatecli/tests/fixtures/manifests/template.yaml \
   --values=./modules/updatecli/tests/fixtures/defaults/values.yaml
@@ -138,7 +138,7 @@ dagger -m ./modules/updatecli call \
 Override the runtime tag:
 
 ```bash
-dagger -m ./modules/updatecli call \
+dagger api call -m ./modules/updatecli \
   --image-tag=<updatecli-tag> \
   diff --config=./updatecli.yaml
 ```
@@ -146,7 +146,7 @@ dagger -m ./modules/updatecli call \
 Export local changes:
 
 ```bash
-dagger -m ./modules/updatecli call \
+dagger api call -m ./modules/updatecli \
   --source=./modules/updatecli/tests/fixtures/source \
   applied-source --config=./modules/updatecli/tests/fixtures/manifests/local.yaml \
   export --path=./updatecli-output

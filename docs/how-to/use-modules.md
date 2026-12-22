@@ -5,13 +5,13 @@ Reusable Dagger modules live under `modules/`. Ready-to-run CI jobs belong under
 Use this command shape from the repository root:
 
 ```bash
-dagger -m ./modules/<module> call <function> [arguments]
+dagger api call -m ./modules/<module> <function> [arguments]
 ```
 
 For example:
 
 ```bash
-dagger -m ./modules/git call get-tags --source=.
+dagger api call -m ./modules/git get-tags --source=.
 ```
 
 ## Pass Source Directories
@@ -36,13 +36,13 @@ scenarios.
 For a chart inside this repository:
 
 ```bash
-dagger -m ./modules/helm call lint --source=./modules/helm/tests/charts/ns-configurator
+dagger api call -m ./modules/helm lint --source=./modules/helm/tests/charts/ns-configurator
 ```
 
 For an external chart:
 
 ```bash
-dagger -m ./modules/helm call lint --source=../my-project/charts/my-chart
+dagger api call -m ./modules/helm lint --source=../my-project/charts/my-chart
 ```
 
 For a static site scenario call, pass the site directory as constructor
@@ -50,12 +50,12 @@ For a static site scenario call, pass the site directory as constructor
 site rendering must be reproducible:
 
 ```bash
-dagger -m ./scenarios/static-site call \
+dagger api call -m ./scenarios/static-site \
   --source=./site \
   --hugo-image-tag=0.165.0-10.7.1 \
   verify-site \
   --site-base-url=https://example.com/ \
-  --engine=hugo
+  --site-engine=hugo
 ```
 
 The Hugo site must commit `package.json` and `package-lock.json`. Configure

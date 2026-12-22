@@ -6,7 +6,7 @@ Run suites matching the module defaults, `tests/**/*_test.yaml` and
 `tests/**/*_test.yml`:
 
 ```bash
-dagger -m ./modules/helm-unittest call \
+dagger api call -m ./modules/helm-unittest \
   --source=./charts/mychart \
   test
 ```
@@ -14,7 +14,7 @@ dagger -m ./modules/helm-unittest call \
 Select suites by repeating `--suite-files`:
 
 ```bash
-dagger -m ./modules/helm-unittest call \
+dagger api call -m ./modules/helm-unittest \
   --source=./charts/mychart \
   test \
   --suite-files='tests/units/*_test.yaml' \

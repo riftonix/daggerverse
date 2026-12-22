@@ -47,7 +47,7 @@ same build to multiple tags or registries, call `publish` on the returned contai
 once per destination.
 
 - Path: `modules/buildpacks`
-- Typical command: `dagger -m ./modules/buildpacks call --source=../my-app build entrypoint`
+- Typical command: `dagger api call -m ./modules/buildpacks --source=../my-app build entrypoint`
 - See the [Buildpacks module README](../../modules/buildpacks/README.md) for builder overrides and authenticated publication.
 
 ## git
@@ -57,7 +57,7 @@ Provides provider-neutral Git primitives for CI workflows, including refs, diffs
 - Path: `modules/git`
 - Main source: `modules/git/src/git/main.py`
 - Detailed reference: [Git module reference](git.md)
-- Typical command: `dagger -m ./modules/git call get-changed-files --source=. --base-ref=origin/main --head-ref=HEAD`
+- Typical command: `dagger api call -m ./modules/git get-changed-files --source=. --base-ref=origin/main --head-ref=HEAD`
 - CI use cases: pull request diffs, changed-component matrices, release tags, repository metadata, and files-at-ref checks.
 
 ## docker
@@ -67,7 +67,7 @@ Provides Dagger-native Docker and OCI image primitives for CI workflows, includi
 - Path: `modules/docker`
 - Main source: `modules/docker/src/docker/main.py`
 - Detailed reference: [Docker module reference](docker.md)
-- Typical command: `dagger -m ./modules/docker call build --source=. --context-path=modules/docker/tests/fixtures/basic-image container`
+- Typical command: `dagger api call -m ./modules/docker build --source=. --context-path=modules/docker/tests/fixtures/basic-image container`
 - CI use cases: daemonless explicit or Bake-driven image builds, image smoke checks, registry-authenticated publish, and reusable primitives for higher-level container image scenarios.
 
 ## go
@@ -81,7 +81,7 @@ the host. Pass `--target-platform=linux/amd64` or `--target-platform=linux/arm64
 to cross-compile without CGO. Omitting the flag keeps the toolchain defaults.
 
 - Path: `modules/go`
-- Typical command: `dagger -m ./modules/go call --source=../my-app test`
+- Typical command: `dagger api call -m ./modules/go --source=../my-app test`
 - See the [Go module README](../../modules/go/README.md) for all operations and runtime inputs.
 
 ## helm
@@ -90,7 +90,7 @@ Runs Helm operations in a containerized environment.
 
 - Path: `modules/helm`
 - Main source: `modules/helm/src/helm/main.py`
-- Typical command: `dagger -m ./modules/helm call lint --source=./charts/mychart`
+- Typical command: `dagger api call -m ./modules/helm lint --source=./charts/mychart`
 
 ## helm-unittest
 
@@ -99,7 +99,7 @@ Runs Helm chart unit tests in the public `helmunittest/helm-unittest` runtime.
 - Path: `modules/helm-unittest`
 - Main source: `modules/helm-unittest/src/helm_unittest/main.py`
 - Detailed reference: [Helm unittest module reference](helm-unittest.md)
-- Typical command: `dagger -m ./modules/helm-unittest call test --source=./charts/mychart --suite-files='tests/**/*_test.yaml'`
+- Typical command: `dagger api call -m ./modules/helm-unittest test --source=./charts/mychart --suite-files='tests/**/*_test.yaml'`
 - CI use cases: default or custom suite discovery, direct chart unit test execution, optional repeatable suite glob filters, and reusable composition from Helm chart validation workflows.
 
 ## hugo
@@ -109,8 +109,8 @@ Builds and validates npm-based Hugo sites without Go or Hugo Modules.
 - Path: `modules/hugo`
 - Main source: `modules/hugo/src/hugo/main.py`
 - Detailed reference: [Hugo module reference](hugo.md)
-- Typical command: `dagger -m ./modules/hugo call --source=./site build --site-base-url=https://example.com/`
-- Reproducible command: `dagger -m ./modules/hugo call --source=./site --image-tag=0.165.0-10.7.1 build --site-base-url=https://example.com/`
+- Typical command: `dagger api call -m ./modules/hugo --source=./site build --site-base-url=https://example.com/`
+- Reproducible command: `dagger api call -m ./modules/hugo --source=./site --image-tag=0.165.0-10.7.1 build --site-base-url=https://example.com/`
 
 ## jreleaser
 
@@ -127,8 +127,8 @@ Runs OpenTofu or Terraform-compatible formatting, initialization, and validation
 
 - Path: `modules/opentofu`
 - Main source: `modules/opentofu/src/opentofu/main.py`
-- Typical command: `dagger -m ./modules/opentofu call lint --source=./iac`
-- Reproducible command: `dagger -m ./modules/opentofu call --image-tag=latest lint --source=./iac`
+- Typical command: `dagger api call -m ./modules/opentofu lint --source=./iac`
+- Reproducible command: `dagger api call -m ./modules/opentofu --image-tag=latest lint --source=./iac`
 
 ## ssh
 
@@ -137,7 +137,7 @@ Runs SSH client operations in a container.
 - Path: `modules/ssh`
 - Main source: `modules/ssh/src/ssh/main.py`
 - Container user defaults and migration: [SSH module README](../../modules/ssh/README.md#container-user-migration)
-- Typical command: `dagger -m ./modules/ssh call exec --destination=example.com`
+- Typical command: `dagger api call -m ./modules/ssh exec --destination=example.com`
 
 ## updatecli
 
@@ -147,7 +147,7 @@ templates, and export modified local working trees.
 - Path: `modules/updatecli`
 - Main source: `modules/updatecli/src/updatecli/main.py`
 - Detailed reference: [Updatecli module reference](updatecli.md)
-- Typical command: `dagger -m ./modules/updatecli call --source=. diff --config=./updatecli.yaml`
+- Typical command: `dagger api call -m ./modules/updatecli --source=. diff --config=./updatecli.yaml`
 - CI use cases: dependency or content updates with caller-defined SCM and pull request actions, and local file synchronization without SCM credentials.
 
 ## Kubernetes Cluster Lifecycle
@@ -186,7 +186,7 @@ Retrying for the same commit reuses a matching image and uploads the release
 assets again, replacing same-name files when repository policy permits.
 
 ```bash
-dagger -m ./scenarios/go-ci call --source=../my-app verify-app --package=./cmd/my-app
+dagger api call -m ./scenarios/go-ci --source=../my-app verify-app --package=./cmd/my-app
 ```
 
 See the [Go CI scenario README](../../scenarios/go-ci/README.md) for runtime
@@ -201,9 +201,9 @@ verification, publication, and upstream chart sync workflows.
 - Main source: `scenarios/helm-ci/src/helm_ci/main.py`
 - How-to guide: [Run Helm checks through Helm CI](../how-to/run-helm-checks-through-helm-ci.md)
 - Chart sync guide: [Sync forked charts through Helm CI](../how-to/sync-forked-charts-through-helm-ci.md)
-- Typical chart sync preview: `dagger -m ./scenarios/helm-ci call --source=. sync-charts-diff`
-- Typical verify command: `dagger -m ./scenarios/helm-ci call --source=./charts/mychart verify-chart`
-- Reproducible chart command: `dagger -m ./scenarios/helm-ci call --source=./charts/mychart --helm-image-tag=3.18.6 verify-chart`
+- Typical chart sync preview: `dagger api call -m ./scenarios/helm-ci --source=. sync-charts-diff`
+- Typical verify command: `dagger api call -m ./scenarios/helm-ci --source=./charts/mychart verify-chart`
+- Reproducible chart command: `dagger api call -m ./scenarios/helm-ci --source=./charts/mychart --helm-image-tag=3.18.6 verify-chart`
 - Optional unittest selection: repeat `--unittest-suite-files` to replace the Helm unittest module defaults `tests/**/*_test.yaml` and `tests/**/*_test.yml`.
 - CI use cases: verify one chart directory per matrix job, publish caller-selected chart versions to OCI registries, and open one pull request per forked chart with upstream changes.
 
@@ -214,8 +214,8 @@ Composes the reusable Docker module into a portable image verification and publi
 - Path: `scenarios/container-images`
 - Main source: `scenarios/container-images/src/container_images/main.py`
 - Detailed reference: [Container images scenario reference](container-images.md)
-- Typical verify command: `dagger -m ./scenarios/container-images call verify-image --source=. --context-path=images/api`
-- Typical publish command: `dagger -m ./scenarios/container-images call publish-image --source=. --context-path=images/api --image-ref=ghcr.io/example/api:v1.2.3`
+- Typical verify command: `dagger api call -m ./scenarios/container-images verify-image --source=. --context-path=images/api`
+- Typical publish command: `dagger api call -m ./scenarios/container-images publish-image --source=. --context-path=images/api --image-ref=ghcr.io/example/api:v1.2.3`
 - CI use cases: verify selected image contexts, publish caller-provided OCI image references, and keep provider-specific tag/path policy in the workflow layer.
 
 The Docker module and container-images scenario are separate layers. `modules/docker` exposes reusable Docker and OCI primitives for other scenarios. `scenarios/container-images` uses those primitives internally and exposes stable scenario-level inputs and outputs.
@@ -228,7 +228,7 @@ rendering workflows.
 - Path: `scenarios/static-site`
 - Main source: `scenarios/static-site/src/static_site/main.py`
 - Detailed reference: [Static site scenario reference](static-site.md)
-- Typical verify command: `dagger -m ./scenarios/static-site call --source=./site verify-site --site-base-url=https://example.com/ --engine=hugo`
-- Typical render command: `dagger -m ./scenarios/static-site call --source=./site render-site --site-base-url=https://example.com/ --engine=hugo --output=./public`
-- Reproducible verify command: `dagger -m ./scenarios/static-site call --source=./site --hugo-image-tag=0.165.0-10.7.1 verify-site --site-base-url=https://example.com/ --engine=hugo`
+- Typical verify command: `dagger api call -m ./scenarios/static-site --source=./site verify-site --site-base-url=https://example.com/ --site-engine=hugo`
+- Typical render command: `dagger api call -m ./scenarios/static-site --source=./site render-site --site-base-url=https://example.com/ --site-engine=hugo --output=./public`
+- Reproducible verify command: `dagger api call -m ./scenarios/static-site --source=./site --hugo-image-tag=0.165.0-10.7.1 verify-site --site-base-url=https://example.com/ --site-engine=hugo`
 - CI use cases: verify and render caller-selected static sites, compose explicit external content mounts, validate collisions, and keep provider-specific Pages lifecycle in workflow YAML.

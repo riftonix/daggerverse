@@ -41,11 +41,11 @@ Commands that run Dagger functions or containers (`make tests ...`, `dagger ... 
   - trigger `daggerverse.dev` reindexing with `curl -fsS -X PUT --data-urlencode "ref=github.com/riftonix/daggerverse/${COMPONENT_PATH}@${REF}" https://daggerverse.dev/crawl` (`REF="${GITHUB_SHA}"` in `publish.yaml`, `REF="${GITHUB_REF_NAME}"` in `release.yaml`).
 - [x] 2.5 Update `renovate.json` in `daggerverse`:
   - switch both Dagger custom managers (`engineVersion` in `dagger.json` and `DAGGER_VERSION` in `.github/workflows/*.yaml`) from `repology` (`manjaro_stable/dagger`) to `github-releases` (`dagger/dagger`) with `versioningTemplate: "semver"` and `extractVersionTemplate: "^v?(?<version>[0-9]+\\.[0-9]+\\.[0-9]+)$"`.
-- [ ] 2.6 Rename `engine` to `site_engine` in `scenarios/static-site` (breaking change, no backwards-compatibility alias):
+- [x] 2.6 Rename `engine` to `site_engine` in `scenarios/static-site` (breaking change, no backwards-compatibility alias):
   - rename the `engine` parameter on `verify_site` and `render_site` in `scenarios/static-site/src/static_site/main.py` to `site_engine`;
   - update `scenarios/static-site/tests/` to pass `site_engine`;
   - update `scenarios/static-site/README.md`, `README.md`, and `docs/reference/static-site.md` to use `--site-engine=hugo`.
-- [ ] 2.7 Update documentation and examples in `daggerverse`:
+- [x] 2.7 Update documentation and examples in `daggerverse`:
   - update `README.md`, `docs/` (`ci.md`, `use-modules.md`, `run-module-checks.md`, `write-dagger-ci-modules-and-tests.md`, `get-started-with-helm.md`, etc.), and scenario `README.md` files (`scenarios/go-ci/README.md`, `scenarios/helm-ci/README.md`, `scenarios/static-site/README.md`, `scenarios/container-images/README.md`) to use `DAGGER_VERSION: 1.0.0`, `github-releases` Renovate annotations, and `dagger api call`.
 - [ ] 2.8 Update `riftonix/riftonix.github.io` (PR #78):
   - align `renovate.json` with `kelm/renovate.json`, preserving only the `hugo docsy site` `packageRule` grouping `@docsy/theme` and `ghcr.io/riftonix/container-images/hugo-autoprefixer`;

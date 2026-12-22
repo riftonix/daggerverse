@@ -54,4 +54,4 @@ make format-check module <name>
 make format-check scenario <name>
 ```
 
-CI should call these commands instead of duplicating raw `dagger call` invocations in workflow YAML.
+CI should call these commands instead of duplicating raw `dagger api call` invocations in workflow YAML.
