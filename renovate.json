@@ -17,10 +17,10 @@
       "matchStrings": [
         "\"engineVersion\"\\s*:\\s*\"v(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)\""
       ],
-      "depNameTemplate": "manjaro_stable/dagger",
-      "datasourceTemplate": "repology",
+      "depNameTemplate": "dagger/dagger",
+      "datasourceTemplate": "github-releases",
       "versioningTemplate": "semver",
-      "extractVersionTemplate": "^(?<version>[0-9]+\\.[0-9]+\\.[0-9]+)"
+      "extractVersionTemplate": "^v?(?<version>[0-9]+\\.[0-9]+\\.[0-9]+)$"
     },
     {
       "customType": "regex",
@@ -29,10 +29,10 @@
       "matchStrings": [
         "DAGGER_VERSION:\\s*(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)"
       ],
-      "depNameTemplate": "manjaro_stable/dagger",
-      "datasourceTemplate": "repology",
+      "depNameTemplate": "dagger/dagger",
+      "datasourceTemplate": "github-releases",
       "versioningTemplate": "semver",
-      "extractVersionTemplate": "^(?<version>[0-9]+\\.[0-9]+\\.[0-9]+)"
+      "extractVersionTemplate": "^v?(?<version>[0-9]+\\.[0-9]+\\.[0-9]+)$"
     },
     {
       "customType": "regex",

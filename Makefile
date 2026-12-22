@@ -152,7 +152,7 @@ check-test-component:
 	fi
 
 tests: check-test-component
-	cd $(COMPONENT_TEST_DIR) && $(DAGGER_ENV) dagger call --progress=plain all
+	cd $(COMPONENT_TEST_DIR) && $(DAGGER_ENV) dagger api call --progress=plain all
 
 $(COMPONENT_KINDS):
 	@:
