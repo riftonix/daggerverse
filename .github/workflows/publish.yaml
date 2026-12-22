@@ -4,9 +4,6 @@ on:
   push:
     branches: [master]
 
-env:
-  DAGGER_VERSION: 0.21.12
-
 jobs:
   prepare-components:
     name: Prepare components
@@ -45,13 +42,10 @@ jobs:
         component: ${{ fromJson(needs.prepare-components.outputs.components) }}
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
       - name: Publish component
-        uses: dagger/dagger-for-github@v8.4.1
-        with:
-          module: ./${{ matrix.component.path }}
-          verb: publish
-          cloud-token: ${{ secrets.DAGGER_CLOUD_TOKEN }}
-          version: ${{ env.DAGGER_VERSION }}
+        env:
+          COMPONENT_PATH: ${{ matrix.component.path }}
+        run: |
+          curl -fsS -X PUT \
+            --data-urlencode "ref=github.com/${GITHUB_REPOSITORY}/${COMPONENT_PATH}@${GITHUB_SHA}" \
+            https://daggerverse.dev/crawl

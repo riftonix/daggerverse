@@ -6,9 +6,6 @@ on:
       - "modules/*/v[0-9]+.[0-9]+.[0-9]+"
       - "scenarios/*/v[0-9]+.[0-9]+.[0-9]+"
 
-env:
-  DAGGER_VERSION: 0.21.12
-
 jobs:
   publish:
     name: Publish
@@ -51,9 +48,9 @@ jobs:
           echo "path=$root/$name" >> "$GITHUB_OUTPUT"
 
       - name: Publish component
-        uses: dagger/dagger-for-github@v8.4.1
-        with:
-          module: ./${{ steps.component.outputs.path }}
-          verb: publish
-          cloud-token: ${{ secrets.DAGGER_CLOUD_TOKEN }}
-          version: ${{ env.DAGGER_VERSION }}
+        env:
+          COMPONENT_PATH: ${{ steps.component.outputs.path }}
+        run: |
+          curl -fsS -X PUT \
+            --data-urlencode "ref=github.com/${GITHUB_REPOSITORY}/${COMPONENT_PATH}@${GITHUB_REF_NAME}" \
+            https://daggerverse.dev/crawl
