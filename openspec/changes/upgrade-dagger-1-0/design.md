@@ -75,18 +75,18 @@ Alternative considered: delete `publish.yaml` and `release.yaml` entirely. Rejec
 - `datasource`: `github-releases`
 - `depName`: `dagger/dagger`
 - `versioning`: `semver`
-- `extractVersion`: `^v(?<version>[0-9]+\.[0-9]+\.[0-9]+)$`
+- `extractVersion`: `^v?(?<version>[0-9]+\.[0-9]+\.[0-9]+)$`
 
 Specific repository formats:
 
 - **Annotation-based consumers** (`helm-shared`, `kelm`, `kafgres`, `helmorph`, `riftonix.github.io`):
   ```yaml
-  # renovate: datasource=github-releases depName=dagger/dagger versioning=semver extractVersion=^v(?<version>[0-9]+\.[0-9]+\.[0-9]+)$
+  # renovate: datasource=github-releases depName=dagger/dagger versioning=semver extractVersion=^v?(?<version>[0-9]+\.[0-9]+\.[0-9]+)$
   DAGGER_VERSION: 1.0.0
   ```
   The existing `customManagers` regex in those repositories already captures optional `versioning=` and `extractVersion=` attributes.
 - **Custom manager consumers** (`daggerverse`, `container-images`):
-  Update `customManagers` in `renovate.json` to set `depNameTemplate: "dagger/dagger"`, `datasourceTemplate: "github-releases"`, `versioningTemplate: "semver"`, and `extractVersionTemplate: "^v(?<version>[0-9]+\\.[0-9]+\\.[0-9]+)$"`.
+  Update `customManagers` in `renovate.json` to set `depNameTemplate: "dagger/dagger"`, `datasourceTemplate: "github-releases"`, `versioningTemplate: "semver"`, and `extractVersionTemplate: "^v?(?<version>[0-9]+\\.[0-9]+\\.[0-9]+)$"`.
 
 ### 5. Simplify `riftonix.github.io/renovate.json` with preserved Hugo/Docsy grouping
 

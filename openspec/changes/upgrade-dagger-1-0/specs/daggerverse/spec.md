@@ -50,7 +50,7 @@ Renovate configuration for Dagger CLI and module `engineVersion` updates SHALL u
 #### Scenario: Track Dagger releases without matching monorepo sub-releases
 - **WHEN** Renovate checks for new Dagger versions in `daggerverse`
 - **THEN** both the `dagger.json` `engineVersion` custom manager and the `.github/workflows/*.yaml` `DAGGER_VERSION` custom manager SHALL use `datasourceTemplate: "github-releases"` and `depNameTemplate: "dagger/dagger"`
-- **AND** both managers SHALL use `versioningTemplate: "semver"` and `extractVersionTemplate: "^v(?<version>[0-9]+\\.[0-9]+\\.[0-9]+)$"` so `sdk/*/v*`, `helm/chart/v*`, and prerelease tags are ignored
+- **AND** both managers SHALL use `versioningTemplate: "semver"` and `extractVersionTemplate: "^v?(?<version>[0-9]+\\.[0-9]+\\.[0-9]+)$"` so `sdk/*/v*`, `helm/chart/v*`, and prerelease tags are ignored
 
 ### Requirement: Dagger 1.0 CLI invocation syntax
 

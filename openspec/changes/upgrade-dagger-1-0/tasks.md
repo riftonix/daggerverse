@@ -5,7 +5,7 @@ Commands that run Dagger functions or containers (`make tests ...`, `dagger ... 
 ## 1. Stage 1 - Consumer Repositories (CI, CLI Syntax, and Renovate)
 
 - [x] 1.1 Update `riftonix/helm-shared`:
-  - in `.github/workflows/ci.yaml`, `publish.yaml`, and `updatecli.yaml`, set `DAGGER_VERSION: 1.0.0` and replace `# renovate: datasource=repology depName=manjaro_stable/dagger` with `# renovate: datasource=github-releases depName=dagger/dagger versioning=semver extractVersion=^v(?<version>[0-9]+\.[0-9]+\.[0-9]+)$`;
+  - in `.github/workflows/ci.yaml`, `publish.yaml`, and `updatecli.yaml`, set `DAGGER_VERSION: 1.0.0` and replace `# renovate: datasource=repology depName=manjaro_stable/dagger` with `# renovate: datasource=github-releases depName=dagger/dagger versioning=semver extractVersion=^v?(?<version>[0-9]+\.[0-9]+\.[0-9]+)$`;
   - update all `dagger -m ... call` commands to `dagger api call -m ...`;
   - in `updatecli.yaml`, change `--github-token=env:GITHUB_TOKEN` to `--github-token=env://GITHUB_TOKEN`;
   - verify PR CI passes on Dagger `1.0.0` (including JSON matrix output from `prepare-targets`).
@@ -22,7 +22,7 @@ Commands that run Dagger functions or containers (`make tests ...`, `dagger ... 
   - update `dagger -m ... call` commands to `dagger api call -m ...`;
   - verify PR CI passes on Dagger `1.0.0`.
 - [x] 1.5 Update `riftonix/container-images`:
-  - in `renovate.json`, update the `DAGGER_VERSION` custom manager from `repology` (`manjaro_stable/dagger`) to `github-releases` (`dagger/dagger`) with `extractVersionTemplate: "^v(?<version>[0-9]+\\.[0-9]+\\.[0-9]+)$"`;
+  - in `renovate.json`, update the `DAGGER_VERSION` custom manager from `repology` (`manjaro_stable/dagger`) to `github-releases` (`dagger/dagger`) with `extractVersionTemplate: "^v?(?<version>[0-9]+\\.[0-9]+\\.[0-9]+)$"`;
   - in `.github/workflows/ci.yaml` and `publish.yaml`, set `DAGGER_VERSION: 1.0.0`;
   - in `Makefile`, update all `dagger -m ... call` invocations to `dagger api call ... -m ...`;
   - refresh `NGATE_VERSION`, `NGATE_TUN_SHA256`, and `NGATE_CONSOLE_SHA256` in `docker/ngate-client/docker-bake.json` so all Bake targets verify cleanly;
@@ -40,7 +40,7 @@ Commands that run Dagger functions or containers (`make tests ...`, `dagger ... 
   - remove `DAGGER_VERSION` and `dagger/dagger-for-github` (`verb: publish`);
   - trigger `daggerverse.dev` reindexing with `curl -fsS -X PUT --data-urlencode "ref=github.com/riftonix/daggerverse/${COMPONENT_PATH}@${REF}" https://daggerverse.dev/crawl` (`REF="${GITHUB_SHA}"` in `publish.yaml`, `REF="${GITHUB_REF_NAME}"` in `release.yaml`).
 - [x] 2.5 Update `renovate.json` in `daggerverse`:
-  - switch both Dagger custom managers (`engineVersion` in `dagger.json` and `DAGGER_VERSION` in `.github/workflows/*.yaml`) from `repology` (`manjaro_stable/dagger`) to `github-releases` (`dagger/dagger`) with `versioningTemplate: "semver"` and `extractVersionTemplate: "^v(?<version>[0-9]+\\.[0-9]+\\.[0-9]+)$"`.
+  - switch both Dagger custom managers (`engineVersion` in `dagger.json` and `DAGGER_VERSION` in `.github/workflows/*.yaml`) from `repology` (`manjaro_stable/dagger`) to `github-releases` (`dagger/dagger`) with `versioningTemplate: "semver"` and `extractVersionTemplate: "^v?(?<version>[0-9]+\\.[0-9]+\\.[0-9]+)$"`.
 - [ ] 2.6 Rename `engine` to `site_engine` in `scenarios/static-site` (breaking change, no backwards-compatibility alias):
   - rename the `engine` parameter on `verify_site` and `render_site` in `scenarios/static-site/src/static_site/main.py` to `site_engine`;
   - update `scenarios/static-site/tests/` to pass `site_engine`;
@@ -49,7 +49,7 @@ Commands that run Dagger functions or containers (`make tests ...`, `dagger ... 
   - update `README.md`, `docs/` (`ci.md`, `use-modules.md`, `run-module-checks.md`, `write-dagger-ci-modules-and-tests.md`, `get-started-with-helm.md`, etc.), and scenario `README.md` files (`scenarios/go-ci/README.md`, `scenarios/helm-ci/README.md`, `scenarios/static-site/README.md`, `scenarios/container-images/README.md`) to use `DAGGER_VERSION: 1.0.0`, `github-releases` Renovate annotations, and `dagger api call`.
 - [ ] 2.8 Update `riftonix/riftonix.github.io` (PR #78):
   - align `renovate.json` with `kelm/renovate.json`, preserving only the `hugo docsy site` `packageRule` grouping `@docsy/theme` and `ghcr.io/riftonix/container-images/hugo-autoprefixer`;
-  - in `.github/workflows/ci.yaml` and `publish.yaml`, set `DAGGER_VERSION: 1.0.0`, update the `# renovate:` Dagger annotation to `github-releases` / `dagger/dagger`, and align the `STATIC_SITE_MODULE` annotation to `extractVersion=^scenarios/static-site/v(?<version>.*)$`;
+  - in `.github/workflows/ci.yaml` and `publish.yaml`, set `DAGGER_VERSION: 1.0.0`, update the `# renovate:` Dagger annotation to `github-releases` / `dagger/dagger` with `extractVersion=^v?(?<version>[0-9]+\.[0-9]+\.[0-9]+)$`, and align the `STATIC_SITE_MODULE` annotation to `extractVersion=^scenarios/static-site/v(?<version>.*)$`;
   - update `dagger --progress=plain -m ... call` commands to `dagger api call --progress=plain -m ...`;
   - after releasing the updated `scenarios/static-site` tag (task 3.4), bump `STATIC_SITE_MODULE` to the new tag and change `--engine=hugo` to `--site-engine=hugo` in `ci.yaml` and `publish.yaml`;
   - verify PR CI (verify + preview) passes on Dagger `1.0.0`.

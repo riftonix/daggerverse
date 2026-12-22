@@ -16,7 +16,7 @@ At the same time, migrating `daggerverse`'s 30 Python modules to the new `dagger
 
 - **Stage 1 (Consumer Repositories - 6 repos):**
   - Update `DAGGER_VERSION` to `1.0.0` in GitHub Actions workflows across `helm-shared`, `kelm`, `kafgres`, `helmorph`, `riftonix.github.io`, and `container-images`.
-  - Switch the Renovate datasource for Dagger from `repology` (`manjaro_stable/dagger`) to `github-releases` (`dagger/dagger`) with `versioning=semver` and strict `extractVersion=^v(?<version>[0-9]+\.[0-9]+\.[0-9]+)$` so monorepo releases (`sdk/*/v*`, `helm/chart/v*`) and prereleases (`v1.0.0-beta.*`) are ignored.
+  - Switch the Renovate datasource for Dagger from `repology` (`manjaro_stable/dagger`) to `github-releases` (`dagger/dagger`) with `versioning=semver` and strict `extractVersion=^v?(?<version>[0-9]+\.[0-9]+\.[0-9]+)$` so monorepo releases (`sdk/*/v*`, `helm/chart/v*`) and prereleases (`v1.0.0-beta.*`) are ignored.
   - Align `riftonix.github.io/renovate.json` with `kelm/renovate.json` while keeping the `hugo docsy site` `packageRule` that groups `@docsy/theme` and `ghcr.io/riftonix/container-images/hugo-autoprefixer` updates together, and align the `STATIC_SITE_MODULE` `extractVersion` pattern to strip the leading `v` consistently with other consumer repositories.
   - Update CLI invocations from deprecated `dagger ... call` to canonical `dagger ... api call` in consumer workflows and `container-images/Makefile`, and normalize `--github-token=env:GITHUB_TOKEN` to `env://GITHUB_TOKEN` in `helm-shared/.github/workflows/updatecli.yaml`.
 - **Stage 2 (`riftonix/daggerverse`):**
@@ -25,7 +25,7 @@ At the same time, migrating `daggerverse`'s 30 Python modules to the new `dagger
   - Replace removed `dagger publish` (`verb: publish` in `dagger/dagger-for-github`) in `.github/workflows/publish.yaml` and `.github/workflows/release.yaml` with direct HTTP reindexing requests (`curl -fsS -X PUT --data-urlencode "ref=..." https://daggerverse.dev/crawl`).
   - **BREAKING (`scenarios/static-site`):** Rename the `engine` parameter on `verify_site` and `render_site` to `site_engine` (`--site-engine`) without a backwards-compatibility alias, because Dagger `1.0.0` reserves `--engine` as a global CLI flag (`Error: flag already exists: engine`). Release a new `scenarios/static-site` tag and update `riftonix.github.io` workflows to pass `--site-engine=hugo`.
   - Update `.github/workflows/ci.yaml`, `Makefile`, and repository documentation/examples from `dagger ... call` to `dagger ... api call`.
-  - Switch both Dagger custom managers in `renovate.json` (`engineVersion` in `dagger.json` and `DAGGER_VERSION` in `.github/workflows/*.yaml`) from `repology` (`manjaro_stable/dagger`) to `github-releases` (`dagger/dagger`) with `extractVersionTemplate: "^v(?<version>[0-9]+\\.[0-9]+\\.[0-9]+)$"`.
+  - Switch both Dagger custom managers in `renovate.json` (`engineVersion` in `dagger.json` and `DAGGER_VERSION` in `.github/workflows/*.yaml`) from `repology` (`manjaro_stable/dagger`) to `github-releases` (`dagger/dagger`) with `extractVersionTemplate: "^v?(?<version>[0-9]+\\.[0-9]+\\.[0-9]+)$"`.
 - **Out of Scope / Non-Goals:**
   - Migrating `daggerverse` modules from `dagger.json` to `dagger.toml` / `dagger-module.toml`, `sdk/entrypoint/`, and `dagger_clients.core` (deferred to a follow-up change).
   - Repositories without Dagger CI (`terraform-shared`, `metromaly`, `.github`).
