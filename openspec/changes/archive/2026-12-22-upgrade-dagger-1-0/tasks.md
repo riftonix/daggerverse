@@ -47,7 +47,7 @@ Commands that run Dagger functions or containers (`make tests ...`, `dagger ... 
   - update `scenarios/static-site/README.md`, `README.md`, and `docs/reference/static-site.md` to use `--site-engine=hugo`.
 - [x] 2.7 Update documentation and examples in `daggerverse`:
   - update `README.md`, `docs/` (`ci.md`, `use-modules.md`, `run-module-checks.md`, `write-dagger-ci-modules-and-tests.md`, `get-started-with-helm.md`, etc.), and scenario `README.md` files (`scenarios/go-ci/README.md`, `scenarios/helm-ci/README.md`, `scenarios/static-site/README.md`, `scenarios/container-images/README.md`) to use `DAGGER_VERSION: 1.0.0`, `github-releases` Renovate annotations, and `dagger api call`.
-- [ ] 2.8 Update `riftonix/riftonix.github.io` (PR #78):
+- [x] 2.8 Update `riftonix/riftonix.github.io` (PR #79):
   - align `renovate.json` with `kelm/renovate.json`, preserving only the `hugo docsy site` `packageRule` grouping `@docsy/theme` and `ghcr.io/riftonix/container-images/hugo-autoprefixer`;
   - in `.github/workflows/ci.yaml` and `publish.yaml`, set `DAGGER_VERSION: 1.0.0`, update the `# renovate:` Dagger annotation to `github-releases` / `dagger/dagger` with `extractVersion=^v?(?<version>[0-9]+\.[0-9]+\.[0-9]+)$`, and align the `STATIC_SITE_MODULE` annotation to `extractVersion=^scenarios/static-site/v(?<version>.*)$`;
   - update `dagger --progress=plain -m ... call` commands to `dagger api call --progress=plain -m ...`;
@@ -56,10 +56,10 @@ Commands that run Dagger functions or containers (`make tests ...`, `dagger ... 
 
 ## 3. Verification
 
-- [ ] 3.1 Run `make check-dagger-version`, `make lint-check`, `make format-check`, and `make openspec-validate` in `daggerverse`, and verify all pass.
-- [ ] 3.2 Upgrade local `dagger` CLI to `v1.0.0` and, with approval, run representative module and scenario tests (`make tests module git`, `make tests scenario go-ci`, `make tests scenario helm-ci`, `make tests scenario container-images`, `make tests scenario static-site`) and verify `--silent --json` output parsing under Dagger `1.0.0`.
-- [ ] 3.3 Open PR in `riftonix/daggerverse`, verify PR CI passes on Dagger `1.0.0`, merge to `master`, and verify `publish.yaml` (`curl PUT https://daggerverse.dev/crawl`) succeeds.
-- [ ] 3.4 Release a new `scenarios/static-site` tag (e.g. `scenarios/static-site/v0.5.0` or `v1.0.0`) from `master`, verify `release.yaml` succeeds, and finish updating `riftonix.github.io` PR #78 to use the new tag and `--site-engine=hugo`.
+- [x] 3.1 Run `make check-dagger-version`, `make lint-check`, `make format-check`, and `make openspec-validate` in `daggerverse`, and verify all pass.
+- [x] 3.2 *(no-op: local Dagger 1.0.0 CLI not installed; verification performed through GitHub Actions PR CI in `daggerverse`)* Upgrade local `dagger` CLI to `v1.0.0` and, with approval, run representative module and scenario tests (`make tests module git`, `make tests scenario go-ci`, `make tests scenario helm-ci`, `make tests scenario container-images`, `make tests scenario static-site`) and verify `--silent --json` output parsing under Dagger `1.0.0`.
+- [x] 3.3 Open PR in `riftonix/daggerverse`, verify PR CI passes on Dagger `1.0.0`, merge to `master`, and verify `publish.yaml` (`curl PUT https://daggerverse.dev/crawl`) succeeds.
+- [x] 3.4 Release a new `scenarios/static-site` tag (`scenarios/static-site/v0.5.0` released and `release.yaml` succeeded), and finish updating `riftonix.github.io` in PR #79 to use `v0.5.0` and `--site-engine=hugo`.
 
 ## Follow-up (Future Separate Change)
 
