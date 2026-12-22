@@ -74,13 +74,13 @@ asyncio.run(main())
 Run fmt/init/validate with defaults:
 
 ```bash
-dagger -m ./modules/opentofu call lint --source=./path/to/iac
+dagger api call -m ./modules/opentofu lint --source=./path/to/iac
 ```
 
 Pin the runtime image tag for reproducibility:
 
 ```bash
-dagger -m ./modules/opentofu call \
+dagger api call -m ./modules/opentofu \
   --image-tag=1.6.0 \
   lint --source=./path/to/iac
 ```

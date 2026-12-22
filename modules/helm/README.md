@@ -112,26 +112,26 @@ asyncio.run(main())
 Lint chart:
 
 ```bash
-dagger -m ./modules/helm call lint --source=./charts/mychart --strict=true
+dagger api call -m ./modules/helm lint --source=./charts/mychart --strict=true
 ```
 
 Render templates:
 
 ```bash
-dagger -m ./modules/helm call template --source=./charts/mychart --release-name=ci-release
+dagger api call -m ./modules/helm template --source=./charts/mychart --release-name=ci-release
 ```
 
 Package chart:
 
 ```bash
-dagger -m ./modules/helm call package --source=./charts/mychart --version=0.1.0 --app-version=1.0.0
+dagger api call -m ./modules/helm package --source=./charts/mychart --version=0.1.0 --app-version=1.0.0
 ```
 
 Push to OCI (with registry credentials):
 
 ```bash
 REGISTRY_PASSWORD=secret \
-dagger -m ./modules/helm call push \
+dagger api call -m ./modules/helm push \
   --source=./charts/mychart \
   --oci-url=registry.example.com/mycharts \
   --version=0.1.0 \
@@ -144,7 +144,7 @@ dagger -m ./modules/helm call push \
 Check chart version in OCI:
 
 ```bash
-dagger -m ./modules/helm call is-already-published \
+dagger api call -m ./modules/helm is-already-published \
   --source=./charts/mychart \
   --oci-chart-url=registry.example.com/mycharts/mychart \
   --version=0.1.0

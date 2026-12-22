@@ -7,22 +7,22 @@
 The constructor accepts the site through `source` plus optional Hugo image and npm registry inputs. The site owns its npm theme declaration and lockfile. There is no `hugo_theme_url` input and no Go module resolution.
 
 ```bash
-dagger -m ./scenarios/static-site call \
+dagger api call -m ./scenarios/static-site \
   --source=./site \
   --npm-registry=https://npm.example.test/ \
   --hugo-image-tag=0.165.0-10.7.1 \
   verify-site \
   --site-base-url=https://example.com/ \
-  --engine=hugo
+  --site-engine=hugo
 ```
 
 ```bash
-dagger -m ./scenarios/static-site call \
+dagger api call -m ./scenarios/static-site \
   --source=./site \
   --hugo-image-tag=0.165.0-10.7.1 \
   render-site \
   --site-base-url=https://example.com/ \
-  --engine=hugo \
+  --site-engine=hugo \
   --output=./public
 ```
 

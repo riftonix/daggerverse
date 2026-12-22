@@ -15,7 +15,7 @@ in the configuration to that hostname and the service port. For an external
 API, configure its endpoint without passing a service.
 
 ```bash
-dagger -m ./modules/jreleaser call \
+dagger api call -m ./modules/jreleaser \
   --source=../my-app \
   make-release \
   --config=./jreleaser.json \

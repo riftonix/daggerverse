@@ -5,7 +5,7 @@ The Docker module exposes reusable Docker and OCI image primitives for CI workfl
 ## Module Path
 
 ```bash
-dagger -m ./modules/docker call <function> --source=.
+dagger api call -m ./modules/docker <function> --source=.
 ```
 
 Defaults:
@@ -40,7 +40,7 @@ Defaults:
 Build an image from a context:
 
 ```bash
-dagger -m ./modules/docker call build \
+dagger api call -m ./modules/docker build \
   --source=. \
   --context-path=modules/docker/tests/fixtures/basic-image \
   container
@@ -49,7 +49,7 @@ dagger -m ./modules/docker call build \
 Build with a Dockerfile path, target, and build argument:
 
 ```bash
-dagger -m ./modules/docker call build \
+dagger api call -m ./modules/docker build \
   --source=. \
   --context-path=modules/docker/tests/fixtures/basic-image \
   --dockerfile-path=Dockerfile \
@@ -144,7 +144,7 @@ Bake variables use JSON objects with `default` values:
 Build from the manifest:
 
 ```bash
-dagger -m ./modules/docker call build-from-bake \
+dagger api call -m ./modules/docker build-from-bake \
   --source=. \
   --bake-path=docker/app/docker-bake.json \
   image-refs
@@ -153,7 +153,7 @@ dagger -m ./modules/docker call build-from-bake \
 Resolve metadata without building:
 
 ```bash
-dagger -m ./modules/docker call resolve-bake-target \
+dagger api call -m ./modules/docker resolve-bake-target \
   --source=. \
   --bake-path=docker/app/docker-bake.json \
   image-refs
@@ -164,7 +164,7 @@ Pass `--target=app` when the manifest contains multiple targets.
 Override variables without editing the manifest:
 
 ```bash
-dagger -m ./modules/docker call build-from-bake \
+dagger api call -m ./modules/docker build-from-bake \
   --source=. \
   --bake-path=docker/app/docker-bake.json \
   --target=app \

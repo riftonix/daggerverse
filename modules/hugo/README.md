@@ -17,7 +17,7 @@ Pin `image_tag` in CI when Hugo rendering must be reproducible or when a site
 uses `module.hugoVersion.min` to describe the runtime builder version.
 
 ```bash
-dagger -m ./modules/hugo call \
+dagger api call -m ./modules/hugo \
   --source=./site \
   --npm-registry=https://npm.example.test/ \
   --image-tag=0.165.0-10.7.1 \
@@ -34,7 +34,7 @@ When upgrading from `modules/hugo/v0.4.0`, replace `--user-id` with
 callers keep using its prefixed `--hugo-container-user-id` option.
 
 Run `make tests module hugo` from the repository root. To use a mirror, run
-`dagger -m ./modules/hugo/tests call --image-registry=<mirror> all`. The test
+`dagger api call -m ./modules/hugo/tests --image-registry=<mirror> all`. The test
 module also accepts `--image-repository`, `--image-tag`, `--container-user-id`,
 and `--npm-registry`.
 

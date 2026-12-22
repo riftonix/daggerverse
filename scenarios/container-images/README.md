@@ -14,7 +14,7 @@ scenario.
 Build one explicit image context:
 
 ```bash
-dagger -m ./scenarios/container-images call verify-image \
+dagger api call -m ./scenarios/container-images verify-image \
   --source=. \
   --context-path=images/api \
   --dockerfile-path=Dockerfile \
@@ -30,7 +30,7 @@ dagger -m ./scenarios/container-images call verify-image \
 Pass each selected context path explicitly:
 
 ```bash
-dagger -m ./scenarios/container-images call verify-images \
+dagger api call -m ./scenarios/container-images verify-images \
   --source=. \
   --context-paths=images/api \
   --context-paths=images/worker \
@@ -47,7 +47,7 @@ dagger -m ./scenarios/container-images call verify-images \
 Build a target from a JSON Docker Buildx Bake manifest without publishing:
 
 ```bash
-dagger -m ./scenarios/container-images call verify-bake-target \
+dagger api call -m ./scenarios/container-images verify-bake-target \
   --source=. \
   --bake-path=images/api/docker-bake.json \
   --variable-overrides=REGISTRY_PREFIX=registry.example.local/team \
@@ -62,7 +62,7 @@ Pass `--bake-target=api` when the manifest contains multiple targets.
 Publish a built image to the caller-provided OCI image reference:
 
 ```bash
-dagger -m ./scenarios/container-images call \
+dagger api call -m ./scenarios/container-images \
   with-registry-auth \
     --address=ghcr.io \
     --username="$GITHUB_ACTOR" \
@@ -86,7 +86,7 @@ require credentials.
 Pass publish specs in `context_path=image_ref` form:
 
 ```bash
-dagger -m ./scenarios/container-images call \
+dagger api call -m ./scenarios/container-images \
   with-registry-auth \
     --address=ghcr.io \
     --username="$GITHUB_ACTOR" \
@@ -107,7 +107,7 @@ dagger -m ./scenarios/container-images call \
 Publish the image references resolved from a JSON Docker Buildx Bake manifest:
 
 ```bash
-dagger -m ./scenarios/container-images call \
+dagger api call -m ./scenarios/container-images \
   with-registry-auth \
     --address=ghcr.io \
     --username="$GITHUB_ACTOR" \
@@ -130,7 +130,7 @@ Render a Git release tag from resolved Bake metadata without building an image
 or performing Git operations:
 
 ```bash
-dagger -m ./scenarios/container-images call get-bake-release-tag \
+dagger api call -m ./scenarios/container-images get-bake-release-tag \
   --source=. \
   --bake-path=docker/hugo-autoprefixer/docker-bake.json \
   --component-path=docker/hugo-autoprefixer

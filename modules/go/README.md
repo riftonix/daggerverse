@@ -3,10 +3,10 @@
 Reusable Dagger checks for Go source trees. Pass the source directory before the operation name:
 
 ```bash
-dagger -m ./modules/go call --source=../my-app validate-package --package=./cmd/my-app
-dagger -m ./modules/go call --source=../my-app check-format
-dagger -m ./modules/go call --source=../my-app test
-dagger -m ./modules/go call --source=../my-app build --package=./cmd/my-app export --path=./my-app
+dagger api call -m ./modules/go --source=../my-app validate-package --package=./cmd/my-app
+dagger api call -m ./modules/go --source=../my-app check-format
+dagger api call -m ./modules/go --source=../my-app test
+dagger api call -m ./modules/go --source=../my-app build --package=./cmd/my-app export --path=./my-app
 ```
 
 - `validate-package` returns the normalized path of a single `main` package in the root module. Use `.` for a root application.
@@ -29,7 +29,7 @@ Commands run as UID `65532` by default. Use `--container-user-id` to select a di
 The module gives that user writable home and temporary directories and separate Go module and build caches.
 
 ```bash
-dagger -m ./modules/go call --source=../my-app --image-tag=1.26.11 --container-user-id=12345 test
+dagger api call -m ./modules/go --source=../my-app --image-tag=1.26.11 --container-user-id=12345 test
 ```
 
 Workspace mode and automatic toolchain downloads are disabled. Choose an image that meets the root

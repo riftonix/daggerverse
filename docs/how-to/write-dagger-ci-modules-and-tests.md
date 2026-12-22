@@ -120,7 +120,7 @@ When one repository module composes another, use local Dagger dependencies in `d
 }
 ```
 
-Call the dependency through the generated client, for example `dag.helm(...)`. Do not shell out to `dagger -m ... call ...` from module code.
+Call the dependency through the generated client, for example `dag.helm(...)`. Do not shell out to `dagger api call -m ... ...` from module code.
 
 ## Module README
 
@@ -252,11 +252,11 @@ make format-check module helm
 
 `make tests module <module>` enters `modules/<module>/tests` and calls the test module aggregate function.
 
-Use raw `dagger call` commands only for local debugging:
+Use raw `dagger api call` commands only for local debugging:
 
 ```bash
 cd modules/helm/tests
-DAGGER_NO_NAG=1 DO_NOT_TRACK=1 dagger call --progress=plain all
+DAGGER_NO_NAG=1 DO_NOT_TRACK=1 dagger api call --progress=plain all
 ```
 
 ## CI Expectations

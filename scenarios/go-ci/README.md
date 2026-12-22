@@ -21,8 +21,8 @@ settings. The scenario does not add strip flags.
 From the Daggerverse root with both repositories checked out next to it:
 
 ```bash
-dagger -m ./scenarios/go-ci call --source=../kelm verify-app --package=./cmd/kelm
-dagger -m ./scenarios/go-ci call --source=../kafgres verify-app --package=./cmd/kafgres
+dagger api call -m ./scenarios/go-ci --source=../kelm verify-app --package=./cmd/kelm
+dagger api call -m ./scenarios/go-ci --source=../kafgres verify-app --package=./cmd/kafgres
 ```
 
 ## Build and publish an image
@@ -36,7 +36,7 @@ container is not published automatically.
 Inspect the image entrypoint to evaluate a build:
 
 ```bash
-dagger -m ./scenarios/go-ci call \
+dagger api call -m ./scenarios/go-ci \
   --source=../kelm \
   build-image --package=./cmd/kelm \
   entrypoint
@@ -46,7 +46,7 @@ Publish the returned container through Dagger, adding registry authentication
 when required:
 
 ```bash
-dagger -m ./scenarios/go-ci call \
+dagger api call -m ./scenarios/go-ci \
   --source=../kelm \
   build-image --package=./cmd/kelm \
   with-registry-auth \
@@ -82,7 +82,7 @@ For example, Kelm version `0.2.0` produces `ghcr.io/riftonix/kelm:0.2.0` and Git
 tag `v0.2.0` (`kelm/v0.2.0` with `--git-tag-prefix=kelm`):
 
 ```bash
-dagger -m ./scenarios/go-ci call \
+dagger api call -m ./scenarios/go-ci \
   --source=../kelm \
   publish \
     --package=./cmd/kelm \
@@ -155,7 +155,7 @@ Set `--jreleaser-image-registry`, `--jreleaser-image-repository`, or
 `--jreleaser-image-tag` before `publish` to override the JReleaser runtime image.
 
 ```bash
-dagger -m ./scenarios/go-ci call \
+dagger api call -m ./scenarios/go-ci \
   --source=../kelm \
   publish \
     --package=./cmd/kelm \
@@ -195,7 +195,9 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  DAGGER_VERSION: 0.21.11
+  # renovate: datasource=github-releases depName=dagger/dagger versioning=semver extractVersion=^v?(?<version>[0-9]+\.[0-9]+\.[0-9]+)$
+  DAGGER_VERSION: 1.0.0
+  # renovate: datasource=github-tags depName=riftonix/daggerverse versioning=semver extractVersion=^scenarios/go-ci/v(?<version>.*)$
   GO_CI_SCENARIO: github.com/riftonix/daggerverse/scenarios/go-ci@scenarios/go-ci/vX.Y.Z
 
 jobs:
@@ -213,13 +215,12 @@ jobs:
         with:
           version: ${{ env.DAGGER_VERSION }}
       - name: Verify Go application
-        run: dagger -m "$GO_CI_SCENARIO" call --source=. verify-app --package=./cmd/kelm
+        run: dagger api call -m "$GO_CI_SCENARIO" --source=. verify-app --package=./cmd/kelm
       - name: Publish Go application
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          dagger -m "$GO_CI_SCENARIO" \
-            call \
+          dagger api call -m "$GO_CI_SCENARIO" \
             --source=. \
             publish \
             --package=./cmd/kelm \
@@ -249,8 +250,8 @@ a different numeric UID. The module configures writable caches and temporary pat
 for that UID.
 
 ```bash
-dagger -m ./scenarios/go-ci call --source=../kelm --go-image-tag=1.26.11 verify-app --package=./cmd/kelm
-dagger -m ./scenarios/go-ci call --source=../kelm --go-container-user-id=12345 verify-app --package=./cmd/kelm
+dagger api call -m ./scenarios/go-ci --source=../kelm --go-image-tag=1.26.11 verify-app --package=./cmd/kelm
+dagger api call -m ./scenarios/go-ci --source=../kelm --go-container-user-id=12345 verify-app --package=./cmd/kelm
 ```
 
 The selected image supplies the toolchain for every check. With `GOTOOLCHAIN=local`,

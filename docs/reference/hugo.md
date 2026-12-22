@@ -52,7 +52,7 @@ All functions operate on the constructor `source` directory.
 ## Examples
 
 ```bash
-dagger -m ./modules/hugo call \
+dagger api call -m ./modules/hugo \
   --source=./site \
   --image-tag=0.165.0-10.7.1 \
   build \
@@ -61,7 +61,7 @@ dagger -m ./modules/hugo call \
 ```
 
 ```bash
-dagger -m ./modules/hugo call \
+dagger api call -m ./modules/hugo \
   --source=./site \
   --image-tag=0.165.0-10.7.1 \
   validate \

@@ -26,7 +26,7 @@ For task-oriented Helm CI usage, see
 Verify a single chart:
 
 ```bash
-dagger -m ./scenarios/helm-ci call \
+dagger api call -m ./scenarios/helm-ci \
   --helm-image-tag=3.18.6 \
   --source=./modules/helm/tests/charts/ns-configurator \
   verify-chart
@@ -35,7 +35,7 @@ dagger -m ./scenarios/helm-ci call \
 Verify one chart selected by the CI matrix:
 
 ```bash
-dagger -m ./scenarios/helm-ci call \
+dagger api call -m ./scenarios/helm-ci \
   --helm-image-tag=3.18.6 \
   --source=charts/app \
   verify-chart
@@ -50,7 +50,7 @@ By default, the composed Helm unittest module discovers and runs files matching
 repeating `--unittest-suite-files`:
 
 ```bash
-dagger -m ./scenarios/helm-ci call \
+dagger api call -m ./scenarios/helm-ci \
   --source=charts/app \
   verify-chart \
   --unittest-suite-files='tests/units/*_test.yaml' \
@@ -64,7 +64,7 @@ unittest step.
 Verify an overlay chart repackaged onto a base OCI chart:
 
 ```bash
-dagger -m ./scenarios/helm-ci call \
+dagger api call -m ./scenarios/helm-ci \
   --source=deploy/helm \
   verify-chart \
   --base-chart-oci-url=registry.nixys.io/nuc/nxs-universal-chart:3.2.5
@@ -78,7 +78,7 @@ Publish one chart and push its Git release tag in the same call:
 ```bash
 export GITHUB_TOKEN="$(gh auth token)"
 
-dagger -m ./scenarios/helm-ci call \
+dagger api call -m ./scenarios/helm-ci \
   --source=. \
   publish-chart \
   --chart-source=libs/argocd \
@@ -101,7 +101,7 @@ For composite releases where another job (such as `scenarios/go-ci`) already
 owns the shared `v<version>` Git tag, pass `--skip-git-tag=true`:
 
 ```bash
-dagger -m ./scenarios/helm-ci call \
+dagger api call -m ./scenarios/helm-ci \
   --source=charts/kelm \
   publish-chart \
   --target-oci-url=ghcr.io/riftonix/charts \
@@ -219,13 +219,13 @@ component IDs; without `--components`, all components run.
 Preview updates without writing files:
 
 ```bash
-dagger -m ./scenarios/helm-ci call --source=. sync-charts-diff --components=common
+dagger api call -m ./scenarios/helm-ci --source=. sync-charts-diff --components=common
 ```
 
 Synchronize locally and export the updated source:
 
 ```bash
-dagger -m ./scenarios/helm-ci call --source=. sync-charts export --path=.
+dagger api call -m ./scenarios/helm-ci --source=. sync-charts export --path=.
 ```
 
 Render the Updatecli manifest. Without `--repository` and `--branch`, the
@@ -233,7 +233,7 @@ manifest updates the local source; with them, it uses a GitHub SCM and a pull
 request action:
 
 ```bash
-dagger -m ./scenarios/helm-ci call --source=. \
+dagger api call -m ./scenarios/helm-ci --source=. \
   sync-charts-manifest --repository=example/helm-fork --branch=master
 ```
 
@@ -241,7 +241,7 @@ Open or update one pull request per changed component from the working branch
 `updatecli_<branch>_upstream-<id>`:
 
 ```bash
-dagger -m ./scenarios/helm-ci call --source=. \
+dagger api call -m ./scenarios/helm-ci --source=. \
   sync-charts-update \
   --github-token=env://GITHUB_TOKEN \
   --repository=example/helm-fork \
@@ -277,11 +277,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dagger/dagger-for-github@v8.4.1
-        with: {version: 0.21.10}
+        with: {version: 1.0.0}
       - run: |
           args=()
           [[ -n "$COMPONENT" ]] && args+=(--components="$COMPONENT")
-          dagger -m github.com/riftonix/daggerverse/scenarios/helm-ci@<tag> call --source=. \
+          dagger api call -m github.com/riftonix/daggerverse/scenarios/helm-ci@<tag> --source=. \
             sync-charts-update --github-token=env://GITHUB_TOKEN \
             --repository="$GITHUB_REPOSITORY" --branch=master "${args[@]}"
         env: {GITHUB_TOKEN: "${{ github.token }}", COMPONENT: "${{ inputs.component }}"}
@@ -347,7 +347,7 @@ them under a new scenario tag.
 Run `make tests scenario helm-ci` from the repository root. The verification
 and publication tests accept `--helm-image-*`, `--git-image-*`, and
 `--helm-unittest-image-*` overrides (registry, repository, or tag) and the
-matching `--*-container-user-id` flags on `dagger -m ./scenarios/helm-ci/tests call`.
+matching `--*-container-user-id` flags on `dagger api call -m ./scenarios/helm-ci/tests`.
 
 ## License
 

@@ -55,7 +55,7 @@ different choice.
 Example:
 
 ```bash
-dagger -m ./modules/hugo call \
+dagger api call -m ./modules/hugo \
   --source=./site \
   --image-tag=0.165.0-10.7.1 \
   build \
@@ -104,19 +104,19 @@ so Renovate updates module, scenario, and fixture uses in one MR.
 Example static-site pin:
 
 ```bash
-dagger -m ./scenarios/static-site call \
+dagger api call -m ./scenarios/static-site \
   --source=./site \
   --hugo-image-tag=0.165.0-10.7.1 \
   --hugo-container-user-id=65532 \
   verify-site \
   --site-base-url=https://example.com/ \
-  --engine=hugo
+  --site-engine=hugo
 ```
 
 Example Helm CI pins:
 
 ```bash
-dagger -m ./scenarios/helm-ci call \
+dagger api call -m ./scenarios/helm-ci \
   --helm-image-tag=3.18.6 \
   --source=./charts/mychart \
   verify-chart

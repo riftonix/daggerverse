@@ -83,13 +83,13 @@ IDs. Without it, all components run.
 Preview pending updates without writing files:
 
 ```bash
-dagger -m ./scenarios/helm-ci call --source=. sync-charts-diff --components=common
+dagger api call -m ./scenarios/helm-ci --source=. sync-charts-diff --components=common
 ```
 
 Synchronize and export the result into the working tree:
 
 ```bash
-dagger -m ./scenarios/helm-ci call --source=. sync-charts --components=traefik export --path=.
+dagger api call -m ./scenarios/helm-ci --source=. sync-charts --components=traefik export --path=.
 ```
 
 A component whose pin is equal to or newer than the selected version is
@@ -102,7 +102,7 @@ other components.
 from the working branch `updatecli_<branch>_upstream-<id>`:
 
 ```bash
-dagger -m ./scenarios/helm-ci call --source=. \
+dagger api call -m ./scenarios/helm-ci --source=. \
   sync-charts-update \
   --github-token=env://GITHUB_TOKEN \
   --repository=example/helm-fork \

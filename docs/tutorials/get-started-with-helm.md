@@ -13,7 +13,7 @@ This tutorial runs the Helm module against the sample chart that is stored in th
 Run the lint function against the sample chart:
 
 ```bash
-dagger -m ./modules/helm call lint --source=./modules/helm/tests/charts/ns-configurator --strict=true
+dagger api call -m ./modules/helm lint --source=./modules/helm/tests/charts/ns-configurator --strict=true
 ```
 
 The command mounts the sample chart into the Helm module container and runs `helm lint . --strict`.
@@ -23,7 +23,7 @@ The command mounts the sample chart into the Helm module container and runs `hel
 Render the same chart:
 
 ```bash
-dagger -m ./modules/helm call template --source=./modules/helm/tests/charts/ns-configurator --release-name=ci-release
+dagger api call -m ./modules/helm template --source=./modules/helm/tests/charts/ns-configurator --release-name=ci-release
 ```
 
 The output should contain the rendered Kubernetes manifests for the sample chart.
@@ -33,7 +33,7 @@ The output should contain the rendered Kubernetes manifests for the sample chart
 Run the higher-level Helm CI scenario, which calls the Helm module internally:
 
 ```bash
-dagger -m ./scenarios/helm-ci call \
+dagger api call -m ./scenarios/helm-ci \
   --source=./modules/helm/tests/charts/ns-configurator \
   verify-chart
 ```

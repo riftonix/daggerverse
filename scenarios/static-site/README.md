@@ -11,24 +11,24 @@ provider boundaries live in
 Pass the npm-based site tree through the scenario constructor as `--source`:
 
 ```bash
-dagger -m ./scenarios/static-site call \
+dagger api call -m ./scenarios/static-site \
   --source=./site \
   --npm-registry=https://npm.example.test/ \
   --hugo-image-tag=0.165.0-10.7.1 \
   verify-site \
   --site-base-url=https://example.com/ \
-  --engine=hugo
+  --site-engine=hugo
 ```
 
 Render uses the same constructor inputs:
 
 ```bash
-dagger -m ./scenarios/static-site call \
+dagger api call -m ./scenarios/static-site \
   --source=./site \
   --hugo-image-tag=0.165.0-10.7.1 \
   render-site \
   --site-base-url=https://example.com/ \
-  --engine=hugo \
+  --site-engine=hugo \
   --output=./public
 ```
 

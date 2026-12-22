@@ -37,7 +37,7 @@ references, and whether publication should happen.
 ## Scenario Path
 
 ```bash
-dagger -m ./scenarios/container-images call <function> --source=.
+dagger api call -m ./scenarios/container-images <function> --source=.
 ```
 
 ## Verify
@@ -45,7 +45,7 @@ dagger -m ./scenarios/container-images call <function> --source=.
 Verify one explicit image context:
 
 ```bash
-dagger -m ./scenarios/container-images call verify-image \
+dagger api call -m ./scenarios/container-images verify-image \
   --source=. \
   --context-path=images/api \
   --dockerfile-path=Dockerfile \
@@ -59,7 +59,7 @@ dagger -m ./scenarios/container-images call verify-image \
 Verify multiple image contexts:
 
 ```bash
-dagger -m ./scenarios/container-images call verify-images \
+dagger api call -m ./scenarios/container-images verify-images \
   --source=. \
   --context-paths=images/api \
   --context-paths=images/worker \
@@ -74,7 +74,7 @@ dagger -m ./scenarios/container-images call verify-images \
 Verify one Bake target:
 
 ```bash
-dagger -m ./scenarios/container-images call verify-bake-target \
+dagger api call -m ./scenarios/container-images verify-bake-target \
   --source=. \
   --bake-path=images/api/docker-bake.json \
   --variable-overrides=REGISTRY_PREFIX=registry.example.local/team \
@@ -97,7 +97,7 @@ remain Dagger secrets and are not exposed by scenario results.
 Publish one explicit image:
 
 ```bash
-dagger -m ./scenarios/container-images call \
+dagger api call -m ./scenarios/container-images \
   with-registry-auth \
     --address=ghcr.io \
     --username="$GITHUB_ACTOR" \
@@ -116,7 +116,7 @@ dagger -m ./scenarios/container-images call \
 Publish multiple images with explicit `context_path=image_ref` specs:
 
 ```bash
-dagger -m ./scenarios/container-images call \
+dagger api call -m ./scenarios/container-images \
   with-registry-auth \
     --address=ghcr.io \
     --username="$GITHUB_ACTOR" \
@@ -135,7 +135,7 @@ dagger -m ./scenarios/container-images call \
 Publish one Bake target to the references resolved from its manifest:
 
 ```bash
-dagger -m ./scenarios/container-images call \
+dagger api call -m ./scenarios/container-images \
   with-registry-auth \
     --address=ghcr.io \
     --username="$GITHUB_ACTOR" \
@@ -161,7 +161,7 @@ registry reachable by the Dagger engine is available.
 Render a Git release tag without building an image or performing Git operations:
 
 ```bash
-dagger -m ./scenarios/container-images call get-bake-release-tag \
+dagger api call -m ./scenarios/container-images get-bake-release-tag \
   --source=. \
   --bake-path=docker/hugo-autoprefixer/docker-bake.json \
   --component-path=docker/hugo-autoprefixer
@@ -234,7 +234,7 @@ case "$tag" in
     ;;
 esac
 
-dagger -m ./scenarios/container-images call \
+dagger api call -m ./scenarios/container-images \
   with-registry-auth \
     --address=ghcr.io \
     --username="$GITHUB_ACTOR" \
