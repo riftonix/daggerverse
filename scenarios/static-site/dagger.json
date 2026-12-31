@@ -1,6 +1,6 @@
 {
   "name": "static-site",
-  "engineVersion": "v1.0.0",
+  "engineVersion": "v1.0.1",
   "sdk": {
     "source": "python"
   },
