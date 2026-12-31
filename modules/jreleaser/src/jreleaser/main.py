@@ -10,7 +10,7 @@ from dagger import Doc, dag, function, object_type
 DEFAULT_IMAGE_REGISTRY = "docker.io"
 DEFAULT_IMAGE_REPOSITORY = "jreleaser/jreleaser-slim"
 # renovate: datasource=docker depName=jreleaser/jreleaser-slim
-DEFAULT_IMAGE_TAG = "v1.27.0"
+DEFAULT_IMAGE_TAG = "v1.28.0"
 WORKSPACE = "/workspace"
 CONFIG = "/release-config.json"
 ARTIFACTS = "/release-assets"

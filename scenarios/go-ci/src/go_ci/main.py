@@ -37,7 +37,7 @@ DEFAULT_GIT_CONTAINER_USER_ID = "65532"
 DEFAULT_JRELEASER_IMAGE_REGISTRY = "docker.io"
 DEFAULT_JRELEASER_IMAGE_REPOSITORY = "jreleaser/jreleaser-slim"
 # renovate: datasource=docker depName=jreleaser/jreleaser-slim
-DEFAULT_JRELEASER_IMAGE_TAG = "v1.27.0"
+DEFAULT_JRELEASER_IMAGE_TAG = "v1.28.0"
 
 TAG_REFSPEC = "+refs/tags/*:refs/tags/*"
 BINARY_TARGETS = ("linux/amd64", "linux/arm64")
